@@ -1,0 +1,58 @@
+name: Verify and package
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Typecheck, lint, test, and build
+        run: npm run verify
+      - name: Upload unpacked extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: pagepush-extension-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+      - name: Upload social content for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: pagepush-social-content-${{ github.sha }}
+          path: |
+            content/hammurabi-social.json
+            HAMMURABI_SOCIAL_CONTENT.md
+            PERSONAL_PAGE_PUSH.md
+            docs/SOCIAL_RELEASE.md
+            docs/SOCIAL_FORM_MAP.md
+          if-no-files-found: error
+      - name: Explain review and deployment
+        shell: bash
+        run: |
+          {
+            echo '## Downloadable packages'
+            echo 'Download the extension and social-content artifacts from this workflow run.'
+            echo 'Both artifacts are from this run’s tested revision.'
+            echo ''
+            echo '## Social account updates'
+            echo 'This workflow does not update social accounts.'
+            echo 'Use Page Push’s per-screen review and approval; its LinkedIn/YouTube'
+            echo 'assistant is experimental and may require manual steps. See docs/SOCIAL_RELEASE.md.'
+          } >> "$GITHUB_STEP_SUMMARY"

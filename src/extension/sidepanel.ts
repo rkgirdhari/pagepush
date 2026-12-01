@@ -43,6 +43,7 @@ import { readVersions, restoreVersion, saveVersion } from "./version-history.ts"
 import { personalDraft } from "./personal-draft.ts";
 import { readBriefFile } from "./docfile.ts";
 import { companyContent, mergeCompanyFacebook } from "./company-content.ts";
+import { wireSocialPanel } from "./social-panel.ts";
 import manifest from "../../manifest.json" with { type: "json" };
 
 const FACEBOOK_TAB = /^https:\/\/([a-z0-9-]+\.)*facebook\.com\//i;
@@ -60,6 +61,7 @@ let copyPanel: CopyPanel | undefined;
 let personalPlanHash: string | null = null;
 let personalFactsRevision = 0;
 let personalDraftWarnings: string[] = [];
+let socialPanel: ReturnType<typeof wireSocialPanel> | undefined;
 const available = (): boolean => !clearing && !starting;
 const store = saver(chrome.storage.local);
 
@@ -766,6 +768,7 @@ function renderControls(): void {
   $<HTMLButtonElement>("personal-file-button").disabled = busy || !available();
   $<HTMLButtonElement>("personal-approve").disabled = busy || !available() || !personalReadiness().ok;
   $<HTMLButtonElement>("company-load-facebook").disabled = busy || !available();
+  socialPanel?.render();
   const reasons = state.session ? (state.session.drafted ? canCommit.reasons : canDraft.ok ? canCommit.reasons.filter((r) => !r.startsWith("Tick")) : canDraft.reasons) : [];
   $("reasons").replaceChildren(...reasons.map((reason) => plainItem(reason)));
 }
@@ -1005,7 +1008,7 @@ $("clear").addEventListener("click", async () => {
   if (clearing) return;
   button.dataset.armed = "";
   button.textContent = "Clearing..."; button.disabled = true;
-  clearing = true; dataGeneration += 1; revision += 1; copyPanel?.invalidate();
+  clearing = true; dataGeneration += 1; revision += 1; copyPanel?.invalidate(); socialPanel?.invalidate();
   try {
     await store.clear();
     state = initialState();
@@ -1088,6 +1091,7 @@ copyPanel = wireCopyPanel({
 
 async function start(): Promise<void> {
   buildStaticControls();
+  socialPanel = wireSocialPanel(document, () => available() && !busy);
   const generation = dataGeneration;
   const saved = await load(chrome.storage.local);
   if (generation !== dataGeneration) return;

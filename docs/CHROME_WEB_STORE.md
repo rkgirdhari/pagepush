@@ -1,19 +1,23 @@
-# Chrome Web Store submission notes (v1.0.0)
+# Chrome Web Store submission notes (v1.0.0, unreleased)
 
 Copy for the Developer Dashboard. Every statement here matches `manifest.json`,
 `PRIVACY_POLICY.md`, and the code; `npm run lint` fails the build if the manifest's permissions
 drift from this list.
 
+The LinkedIn and YouTube assistant is experimental and has not been validated against signed-in
+forms. These are draft disclosures; do not submit this build until live behavior and every answer
+below have been reviewed.
+
 ## Single purpose
 
-> Page Push helps a person set up and update a Facebook Business Page they manage: it drafts
-> client-pack details into the open Facebook form, where Facebook may process them before approval.
-> The person reviews and clicks Approve & Commit before Page Push attempts a final Save, Post, or
-> Create action. The person must verify the result on Facebook.
+> Page Push helps a person set up and update social business profiles they manage. The Facebook
+> manual path can draft into an open form before final approval. The personal Facebook and experimental
+> LinkedIn/YouTube paths preview supported values before applying them after approval. A person must
+> verify the outcome on the relevant platform.
 
 ## Short description (132 characters max)
 
-> Manual-assist form fill for Facebook Business Pages. Review the draft and approve each final action.
+> Manual-assist social profile setup. Review and approve each supported action.
 
 ## Listing description
 
@@ -29,6 +33,7 @@ drift from this list.
 > used once.
 >
 > - Designed for Facebook Business Page creation, About details, the action button, and the Page post composer; live end-to-end verification is still pending.
+> - Experimental LinkedIn Company Page and YouTube Studio profile text assistance: preview current and proposed values, then approve before filling; some final actions and fields remain manual. Live validation is pending.
 > - Three sprint tiers: Essentials, Standard Business, and Full Launch + Post.
 > - Optional bio and launch-post drafting: offline from your facts, or with a model running on your own computer through Ollama; a real Ollama check is still pending.
 > - Save and restore up to 20 client-pack versions locally. Restoring a version requires a fresh plan.
@@ -37,7 +42,7 @@ drift from this list.
 >
 > Page Push is a form-fill assistant, not an automation bot. It never signs in for you, never
 > reads Facebook sign-in fields, never runs on a schedule, never posts through an API, and
-> never imitates human typing. It is not affiliated with or endorsed by Meta.
+> never imitates human typing. It is not affiliated with or endorsed by Meta, LinkedIn or YouTube.
 
 ## Permission justifications
 
@@ -46,6 +51,7 @@ drift from this list.
 | `sidePanel` | The whole user interface is a side panel: the client pack editor, the plan of what will be drafted on the open Facebook view, the pre-flight checklist, the Approve & Commit button, and the sprint receipt download. |
 | `storage` | Saves the client pack, saved pack versions, the current plan (including values), progress, checklist, current and archived receipt/progress records, and chosen local model name in `chrome.storage.local` so work survives closing the panel. This storage is not synced (`chrome.storage.sync` is never used). |
 | Host `https://*.facebook.com/*` | The content script reads the labels and fields of the Facebook Business Page form the user has open, writes draft pack values into it before final approval, checks the draft, watches for edits, and attempts Facebook's Save / Post / Create a Page control only when the user approves. Facebook's acceptance is not verified. It runs only on facebook.com. |
+| Hosts `https://*.linkedin.com/*`, `https://studio.youtube.com/*` | A separate experimental content script reads recognized form labels and current values on requested company/channel reviews. After approval it fills recognized text and may attempt a listed, uniquely scoped final action. The user verifies results. Live behavior remains unverified. |
 | Host `http://localhost:11434/*`, `http://127.0.0.1:11434/*` | Optional. When the user clicks Check / Load Model or Draft Copy with Ollama, the side panel calls the Ollama server running on the user's own computer to list, download, load, and run a local model for drafting the Page bio and launch post. These addresses are the user's own machine, not a remote service. |
 
 No other permissions: no `tabs`, `scripting`, `downloads`, `nativeMessaging`, `alarms`,
@@ -69,7 +75,7 @@ What the dashboard asks, and the answers:
 | Location | Publisher must verify disclosure | A user-entered business address and city may be stored in the pack and written into Facebook's form before approval; Facebook may process them. |
 | Web history | No intended collection | The extension does not use browser history; plans and progress can include the current Facebook page URL. |
 | User activity | Publisher must verify disclosure | No analytics or general clicks/keystroke logging. The extension stores draft/attempt progress, approval times and checklist state. |
-| Website content | Publisher must verify disclosure | Facebook form labels and values are read to plan and verify; the plan and receipts may retain labels, URL, planned values, or refusal text. Selected pack values are written into Facebook's form. |
+| Website content | Publisher must verify disclosure | Facebook and experimental LinkedIn/YouTube form labels and values are read for review and verification. Facebook plans and receipts may retain labels, URL, planned values, or refusal text; the experimental social review is held in memory. Selected values are entered into the relevant platform form. |
 
 Certifications for the publisher to review before ticking in the dashboard:
 
@@ -78,8 +84,8 @@ Certifications for the publisher to review before ticking in the dashboard:
 - [ ] I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
 These are draft answers for the publisher to verify against the current Chrome Web Store disclosure
-definitions. Pack data is stored locally; the extension writes selected values into Facebook's
-page, which may send them to Facebook. Optional network calls go to the user's own
+definitions. Pack data is stored locally; the extension writes selected values into supported platform
+pages, which may send them to the respective platform. Optional network calls go to the user's own
 `localhost:11434` when the user clicks an Ollama button.
 
 ## Privacy policy URL

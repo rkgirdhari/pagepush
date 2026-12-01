@@ -20,8 +20,10 @@ business documents can improve the draft. Setup, privacy and limitations are in
 
 The personal build also includes [prepared company content](HAMMURABI_SOCIAL_CONTENT.md) for a
 Facebook Business Page, LinkedIn Company Page and YouTube Channel. The Facebook draft can be loaded
-into empty pack fields with a version backup; LinkedIn and YouTube are manual copy-and-paste only.
-The built-in content is not removed by Clear All Local Data.
+into empty pack fields with a version backup. An experimental LinkedIn/YouTube screen assistant
+previews recognized fields and an applicable final action before approval; it has synthetic tests,
+but no live account validation. Unsupported fields remain manual. The [social form map](docs/SOCIAL_FORM_MAP.md)
+lists platform screens, content mappings and missing choices. Built-in content is not removed by Clear All Local Data.
 
 The repository also contains Devpost and AppSumo submission-layer libraries and tests. They are
 not wired into the shipped browser extension. Their example offers are a **Hackathon Submission
@@ -62,6 +64,10 @@ npm install
 npm run build        # writes the unpacked MV3 extension to dist/
 npm run verify       # typecheck, compliance lint, tests, then build
 ```
+
+The GitHub Actions workflow verifies the project and provides separate downloadable extension and
+social-content artifacts. It does not update social accounts: see [social release and approval](docs/SOCIAL_RELEASE.md)
+for the per-screen approval process, remaining manual steps, and deployment limitations.
 
 In Chrome, open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and choose `dist/`. The root `manifest.json` is the source; its paths are relative to `dist/`, so load `dist/`, not the repository root.
 

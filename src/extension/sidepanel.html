@@ -127,10 +127,32 @@
   <section class="card" aria-labelledby="company-content-heading">
     <h2 id="company-content-heading">Your prepared social content</h2>
     <p>Facebook Business, LinkedIn Company Page, and YouTube Channel content is ready to review. The drafts are based on your public company website; confirm that they reflect your current business.</p>
-    <p class="muted">The Facebook button fills only empty fields, switches the pack to Full Launch + Post, and saves the previous pack in Version History. It does not write to Facebook. LinkedIn and YouTube content is copy-and-paste only; Page Push cannot fill or publish there.</p>
+    <p class="muted">The Facebook button fills only empty fields, switches the pack to Full Launch + Post, and saves the previous pack in Version History. It does not write to Facebook. LinkedIn and YouTube have an experimental screen-specific form assistant below; its live behavior has not yet been verified.</p>
     <div class="row"><button id="company-load-facebook" type="button" class="grow">Load Facebook content into my pack</button></div>
     <p id="company-status" class="status-line" role="status" aria-live="polite">Review all values before using them. Select your own logo, company size and other missing details.</p>
     <div id="company-content"></div>
+  </section>
+
+  <section class="card" aria-labelledby="social-screen-heading">
+    <h2 id="social-screen-heading">LinkedIn &amp; YouTube screen assistant</h2>
+    <p class="muted">Experimental: open one Company Page or channel editor in the active tab. Preview recognized text fields and their current values before any writing. Choose categories, uploads, terms and other unsupported controls yourself.</p>
+    <label class="field" for="social-screen">Current platform and screen</label>
+    <select id="social-screen">
+      <option value="linkedin-create">LinkedIn · Create a Company Page</option>
+      <option value="linkedin-edit">LinkedIn · Edit a Company Page</option>
+      <option value="linkedin-post">LinkedIn · Company Page opening post</option>
+      <option value="youtube-edit">YouTube Studio · Channel profile</option>
+    </select>
+    <div class="row"><button id="social-review-button" type="button" class="grow">Review this screen</button></div>
+    <p id="social-screen-status" class="status-line" role="status" aria-live="polite">Choose the matching open form, then prepare a review.</p>
+    <div id="social-screen-review" hidden>
+      <p id="social-target" class="muted"></p>
+      <ul id="social-fields" class="plain"></ul>
+      <ul id="social-notes" class="issues"></ul>
+      <label class="check"><input id="social-confirm" type="checkbox"><span>I verified the intended account, reviewed every proposed value, and checked any post audience and comment settings on the platform.</span></label>
+      <div class="row"><button id="social-apply-button" type="button" class="primary grow" disabled>Approve &amp; apply this screen</button></div>
+      <p class="muted">The platform may process values as soon as they are entered. If a final action is listed above, approval also attempts that action once. If none is listed, review the page and perform its final action yourself. Always verify the result on the platform.</p>
+    </div>
   </section>
 
   <section class="card" aria-labelledby="tier-heading">

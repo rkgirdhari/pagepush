@@ -22,7 +22,7 @@ async function bundle(entry: string): Promise<string> {
 }
 
 test("browser bundles carry no Node built-ins or Node-only modules", async () => {
-  for (const entry of ["src/extension/content.ts", "src/extension/sidepanel.ts", "src/extension/background.ts"]) {
+  for (const entry of ["src/extension/content.ts", "src/extension/social-content.ts", "src/extension/sidepanel.ts", "src/extension/background.ts"]) {
     const code = await bundle(entry);
     assert.doesNotMatch(code, /require\(\s*["']node:|from\s*["']node:|child_process/, entry);
   }

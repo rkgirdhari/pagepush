@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { companyContent, mergeCompanyFacebook } from "../src/extension/company-content.ts";
 import { checkPack, starterPack } from "../src/extension/packs.ts";
@@ -10,9 +11,9 @@ test("the company draft fills an empty Facebook pack with reviewable content", (
   if (!result.ok) return;
   assert.equal(original.page.name, "");
   assert.equal(result.pack.tier, "launch");
-  assert.equal(result.pack.page.name, "Hammurabi Coding Company LLC");
-  assert.equal(result.pack.contact?.website, "https://hammurabi.click/");
-  assert.equal(result.pack.contact?.email, "hcc@hammurabicodingcompany.com");
+  assert.equal(result.pack.page.name, companyContent.facebook.name);
+  assert.equal(result.pack.contact?.website, companyContent.facebook.website);
+  assert.equal(result.pack.contact?.email, companyContent.facebook.email);
   assert.ok((result.pack.page.bio?.length ?? 0) <= 101);
   assert.ok(result.pack.launchPost?.text);
   assert.equal(checkPack(result.pack).errors.length, 0);
@@ -47,8 +48,27 @@ test("an unnamed pack with existing business facts is not assumed to be this com
 });
 
 test("LinkedIn and YouTube copy is present and proposed identifiers are not claimed as verified", () => {
-  assert.match(companyContent.linkedin.about, /CRUCIBLE/);
-  assert.ok(companyContent.linkedin.tagline);
-  assert.match(companyContent.youtube.description, /implementation/);
-  assert.equal(companyContent.youtube.handleSuggestion, "@HammurabiCodingCompany");
+  assert.ok(companyContent.linkedin.about.trim());
+  assert.ok(companyContent.linkedin.tagline.trim());
+  assert.ok(companyContent.youtube.description.trim());
+  assert.match(companyContent.youtube.handleSuggestion, /^@\S+$/);
+});
+
+test("all social content is nonempty and the review document matches the bundled data", () => {
+  const guide = readFileSync(new URL("../HAMMURABI_SOCIAL_CONTENT.md", import.meta.url), "utf8");
+  for (const [platform, fields] of Object.entries(companyContent)) {
+    for (const [field, value] of Object.entries(fields)) {
+      assert.equal(typeof value, "string", `${platform}.${field} must be text`);
+      assert.ok(value.trim(), `${platform}.${field} must not be empty`);
+      for (const line of value.split(/\r?\n/).filter((item) => item.trim())) {
+        assert.ok(guide.includes(line), `Review document does not match ${platform}.${field}`);
+      }
+    }
+  }
+  for (const website of [companyContent.facebook.website, companyContent.linkedin.website, companyContent.youtube.website]) {
+    const url = new URL(website);
+    assert.equal(url.protocol, "https:");
+    assert.equal(url.username, "");
+    assert.equal(url.password, "");
+  }
 });

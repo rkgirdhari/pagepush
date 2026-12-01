@@ -4,13 +4,15 @@
   "short_name": "Page Push",
   "version": "1.0.0",
   "minimum_chrome_version": "120",
-  "description": "Manual-assist form fill for Facebook Business Pages. Review the draft and approve each final action.",
+  "description": "Manual-assist social profile setup. Review and approve each supported action.",
   "permissions": [
     "sidePanel",
     "storage"
   ],
   "host_permissions": [
     "https://*.facebook.com/*",
+    "https://*.linkedin.com/*",
+    "https://studio.youtube.com/*",
     "http://localhost:11434/*",
     "http://127.0.0.1:11434/*"
   ],
@@ -36,6 +38,16 @@
       ],
       "js": [
         "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.linkedin.com/*",
+        "https://studio.youtube.com/*"
+      ],
+      "js": [
+        "social-content.js"
       ],
       "run_at": "document_idle"
     }

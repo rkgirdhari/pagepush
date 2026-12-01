@@ -49,11 +49,13 @@ if (manifest.manifest_version !== 3) fail("manifest.json", "must be Manifest V3"
 if (!same(manifest.permissions ?? [], ["sidePanel", "storage"])) {
   fail("manifest.json", `permissions must be exactly sidePanel and storage, found ${JSON.stringify(manifest.permissions)}`);
 }
-if (!same(manifest.host_permissions ?? [], ["https://*.facebook.com/*", "http://localhost:11434/*", "http://127.0.0.1:11434/*"])) {
-  fail("manifest.json", `host_permissions must be Facebook plus the local Ollama only, found ${JSON.stringify(manifest.host_permissions)}`);
+if (!same(manifest.host_permissions ?? [], ["https://*.facebook.com/*", "https://*.linkedin.com/*", "https://studio.youtube.com/*", "http://localhost:11434/*", "http://127.0.0.1:11434/*"])) {
+  fail("manifest.json", `host_permissions must be Facebook, LinkedIn, YouTube Studio and the local Ollama only, found ${JSON.stringify(manifest.host_permissions)}`);
 }
-for (const script of manifest.content_scripts ?? []) {
-  if (!same(script.matches ?? [], ["https://*.facebook.com/*"])) fail("manifest.json", "content scripts may run on facebook.com only");
+const scripts = manifest.content_scripts ?? [];
+if (scripts.length !== 2 || !scripts.some((script) => same(script.matches ?? [], ["https://*.facebook.com/*"]) && same(script.js ?? [], ["content.js"])) ||
+    !scripts.some((script) => same(script.matches ?? [], ["https://*.linkedin.com/*", "https://studio.youtube.com/*"]) && same(script.js ?? [], ["social-content.js"]))) {
+  fail("manifest.json", "content scripts must be scoped separately to Facebook and LinkedIn/YouTube Studio");
 }
 if (manifest.optional_permissions?.length || manifest.optional_host_permissions?.length) fail("manifest.json", "no optional permissions in v1.0.0");
 if (manifest.version !== pkg.version) fail("manifest.json", `version ${manifest.version} does not match package.json ${pkg.version}`);

@@ -8,6 +8,9 @@ their own browser. In the manual workflow, Draft writes values into Facebook's f
 approval. The personal AI workflow instead previews the plan before applying it on approval. In
 either workflow Page Push attempts a final Save, Post, or Create a Page only after the person
 reviews and approves the plan; Facebook's handling of form data is outside the extension's control.
+An experimental assistant can also inspect supported LinkedIn Company Page and YouTube Studio
+forms, preview selected current and proposed values, and, after approval, fill those fields and
+possibly attempt a listed final action. It has not been verified on live signed-in forms.
 
 Page Push has no server. The developer receives no data from it.
 
@@ -15,7 +18,7 @@ Page Push has no server. The developer receives no data from it.
 
 The extension stores the data below in this browser's local extension storage
 (`chrome.storage.local`). Page Push does not use `chrome.storage.sync` to sync it to your Google
-account or other devices. Copies exported by you and data handled by Facebook or Ollama are separate.
+account or other devices. Copies exported by you and data handled by the social platforms or Ollama are separate.
 
 | Data | Why |
 | --- | --- |
@@ -32,10 +35,11 @@ a separate notes record. Extracted values and AI-generated copy can become part 
 pack, snapshots, and plan. Page Push does not delete the original document.
 
 This personal build also includes prepared Hammurabi Coding Company LLC profile text, its public
-website and public contact email in the extension's bundled files. The LinkedIn and YouTube drafts
-are for manual copying; the extension does not interact with those websites. A Copy button places
-its selected text on the system clipboard. Loading the Facebook draft saves the previous pack in
-Version History and adds prepared values only to empty fields; it does not write to Facebook.
+website and public contact email in the extension's bundled files. A Copy button places its selected
+text on the system clipboard. Loading the Facebook draft saves the previous pack in Version History
+and adds prepared values only to empty fields; it does not write to Facebook. The LinkedIn/YouTube
+review and current field values are held in the open side panel and content script, not saved as a
+separate social review record in extension storage.
 
 ## What the extension never does
 
@@ -50,13 +54,17 @@ Version History and adds prepared values only to empty fields; it does not write
 - It does not click Facebook's final Save, Post, or Create a Page controls without your click on
   **Approve & Commit** or **Approve & apply this screen** for that plan. One click approves the
   listed actions for one plan; it cannot be replayed.
+- The experimental LinkedIn/YouTube assistant does not enter values before you approve the displayed
+  screen. It may attempt one explicitly listed final action within the same form or dialog after that
+  approval; it does not click LinkedIn Create Page or check an authority attestation. It does not
+  prove platform acceptance. Sites may process values as soon as they are entered.
 - It does not run on a schedule or in the background, and it does not imitate human typing,
   randomize its timing, or hide that a tool is filling the form.
 - It does not upload images. You attach profile pictures and cover photos yourself.
-- It does not send analytics, telemetry, or crash reports to the developer. Facebook may receive
-  information entered into its own page; optional Ollama requests go to your local Ollama server.
-- The developer does not sell or rent your data. Selected pack values are written into Facebook's
-  page, and optional model requests are sent to the local Ollama server as described below.
+- It does not send analytics, telemetry, or crash reports to the developer. Facebook, LinkedIn or
+  YouTube may receive information entered into their own pages; optional Ollama requests go to your local Ollama server.
+- The developer does not sell or rent your data. Selected values are written into the relevant social
+  platform's page, and optional model requests are sent to the local Ollama server as described below.
 - It does not load or run remote code.
 
 ## What the extension reads
@@ -76,6 +84,15 @@ In the personal workflow, **Generate with AI & prepare review** does not write t
 you review and click **Approve & apply this screen**, Page Push enters the planned values, checks
 them and attempts the listed final actions; Facebook may process the entered data at that point.
 The approval applies only to the currently planned screen.
+
+On LinkedIn and YouTube Studio pages the separate content script is loaded under the permissions
+below. When you request a review, it reads labels, controls, the account-identifying text and the
+current values of recognized fields on the active page, then shows the target and proposed values
+in the side panel. During review it may add internal element IDs and a plan-sequence attribute to
+the page, but does not enter form values. On approval it enters recognized values and may attempt the displayed final
+control. LinkedIn or YouTube may process that information under their own policies. It does not
+collect passwords, select identity attestations, or upload images. A recognized company name is not
+independent proof of ownership; verify the account yourself.
 
 ## Optional local Ollama
 
@@ -126,7 +143,10 @@ be recomputed. Exported files are ordinary files; you decide who receives them.
 - `sidePanel`: shows the pack editor, plan inspector, checklist, Approve & Commit, and receipt export.
 - `storage`: keeps the data listed above in `chrome.storage.local`.
 - Host access to `https://*.facebook.com/*`: lets the content script read and fill the Business Page
-  form you have open. It runs only on Facebook.
+  form you have open. That content script runs on Facebook.
+- Host access to `https://*.linkedin.com/*` and `https://studio.youtube.com/*`: loads a separate
+  experimental content script on those sites. On a requested review it inspects recognized forms
+  and, after approval, attempts the displayed actions on supported company/channel routes.
 - Host access to `http://localhost:11434/*` and `http://127.0.0.1:11434/*`: lets the side panel reach
   a local Ollama on your own computer when you click an Ollama button. These are not remote servers.
 
@@ -148,7 +168,7 @@ erasure is not guaranteed. If clearing fails, retry.
 A Facebook action already dispatched may still finish; check Facebook directly. Uninstalling the
 extension also removes its storage. Downloaded receipt and pack JSON files are ordinary files on your
 computer; delete them separately. Models downloaded with Ollama are managed by Ollama
-(`ollama rm <model>`). Clearing local extension data does not erase data already handled by Facebook.
+(`ollama rm <model>`). Clearing local extension data does not erase data already handled by the social platforms.
 Clear All does not remove the bundled company drafts, source/build files, or system clipboard.
 
 ## Children

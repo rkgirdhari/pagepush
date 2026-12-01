@@ -20,6 +20,7 @@ const options = {
   absWorkingDir: root,
   entryPoints: {
     content: "src/extension/content.ts",
+    "social-content": "src/extension/social-content.ts",
     sidepanel: "src/extension/sidepanel.ts",
     background: "src/extension/background.ts",
   },

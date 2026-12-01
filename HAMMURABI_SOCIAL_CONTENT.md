@@ -1,6 +1,6 @@
 # Hammurabi Coding Company LLC: social profile content
 
-Prepared for review from the company’s public websites on December 1, 2026. The copy is a draft, not a claim that any account has been created or updated. Page Push can load the Facebook fields into its pack; LinkedIn and YouTube fields are available in the extension for manual copying.
+Prepared for review from the company’s public websites on December 1, 2026. The copy is a draft, not a claim that any account has been created or updated. Page Push can load the Facebook fields into its pack; LinkedIn and YouTube text is available to copy or use with the experimental, not-yet-live-verified screen assistant. See [the form map](docs/SOCIAL_FORM_MAP.md).
 
 ## Facebook Business Page
 

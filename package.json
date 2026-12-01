@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Manual-assist form fill for Facebook Business Page setup. Every draft is reviewed and approved by a person before anything is saved or posted.",
+  "description": "Manual-assist social profile setup with per-screen review and approval for supported final actions.",
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.ts",
     "typecheck": "tsc --noEmit",

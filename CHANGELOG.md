@@ -13,6 +13,10 @@ Approve & Commit before Page Push clicks a final action. Facebook may process dr
 the person must verify whether the final action succeeded.
 
 ### Added
+- Experimental LinkedIn Company Page and YouTube Studio screen-specific text-field assistance with
+  per-screen review and one-use approval. A final Save, Post, or Publish may be attempted only when
+  explicitly previewed and uniquely scoped to the same form or dialog. Synthetic tests only; live
+  platform behavior remains unverified. See `docs/SOCIAL_FORM_MAP.md`.
 - Client-pack version history with up to 20 local snapshots, safe restore with a backup of the
   current pack, and a required fresh plan after restoration. Versions contain pack values and are
   removed by Clear All Local Data.
@@ -55,7 +59,7 @@ the person must verify whether the final action succeeded.
   Create a Page) are planned, and commit waits for them to enable or refuses. (Phase 5)
 
 ### Not included
-- No Graph API, OAuth, tokens, scheduler, or background posting. No YouTube, LinkedIn, or GitHub
-  shims yet. The optional Candle drafter (`native/candle-drafter`) is a developer tool and is not
+- No Graph API, OAuth, tokens, scheduler, or background posting. LinkedIn and YouTube support is
+  experimental and incomplete; there is no GitHub shim. The optional Candle drafter (`native/candle-drafter`) is a developer tool and is not
   part of the extension build.
 - Business hours remain unverified on the live page (Facebook locks them until an address is saved).
