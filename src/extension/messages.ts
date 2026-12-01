@@ -23,7 +23,7 @@ export type ContentReply =
 /** Content script → side panel, unprompted. */
 export type ContentEvent =
   | { type: "pagepush:drift"; url: string; planHash: string; fields: string[] }
-  | { type: "pagepush:view-changed"; url: string; reason: "navigated" | "dialog" };
+  | { type: "pagepush:view-changed"; url: string; reason: "navigated" | "dialog" | "fields" };
 
 export function isPanelRequest(value: unknown): value is PanelRequest {
   if (!value || typeof value !== "object") return false;

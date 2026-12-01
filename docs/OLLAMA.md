@@ -1,6 +1,6 @@
 # Drafting copy with a local Ollama (optional)
 
-Page Push drafts the Facebook Page **bio** (up to 255 characters, the live editor's limit) and, on
+Page Push drafts the Facebook Page **bio** (up to the schema's 101-character limit) and, on
 the $50 Full Launch tier, the **launch post**. Two ways, both in the side panel card
 "Draft bio & launch post":
 
@@ -26,14 +26,23 @@ The button runs these steps and shows each one under it:
 
 **Draft Copy with Ollama** calls `POST /api/chat` with `format: "json"` and `think: false`, and the
 prompt says to use only the pack facts. The answer is then checked like every model draft in Page
-Push: it must fit the field (255 characters for the bio, 600 for the launch post draft), may not add
-a URL, email, date, or price that is not in the pack, and may only use words from the pack facts plus
-a short list of neutral words ("welcome", "follow", "visit", "book", …). A field that fails is set
-aside with a note and the offline draft is used for it instead. If the initial Ollama connection
+Push: it must fit the field (101 characters for the bio, 600 for the launch post draft), may not add
+a URL, email, date, or price that is not in the pack, and is checked for unsupported numbers, names,
+common claims, and insufficient overlap with the facts. A field that fails is set aside with a note
+and the offline draft is used for it instead. If the initial Ollama connection
 check fails, the panel leaves the pack unchanged; use **Draft from facts (offline)** separately.
 These checks are best-effort and do not prove that model-generated statements are true; review them.
 
 Nothing runs in the background: no polling, no scheduled pulls. Every call follows a click.
+
+## Personal AI assistant
+
+The personal assistant uses an installed local Ollama model to prepare business details, a bio and a
+launch post, then previews the current Facebook screen before a single **Approve & apply this screen**
+click. It does not pull a model automatically. Optional business notes or locally read document text
+are sent to the local model along with extracted facts; do not include credentials. Read and verify
+all AI output and extracted details. See [PERSONAL_PAGE_PUSH.md](../PERSONAL_PAGE_PUSH.md) for the
+complete workflow and its screen-by-screen limitations.
 
 ## Windows: Ollama answers 403
 

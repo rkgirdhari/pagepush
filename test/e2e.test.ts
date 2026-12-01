@@ -28,7 +28,7 @@ async function bundle(entry: string): Promise<string> {
 type Responder = (reply: unknown) => void;
 type ContentListener = (message: unknown, sender: unknown, respond: Responder) => unknown;
 
-async function extension(fixtureName: string, url: string) {
+async function extension(fixtureName: string, url: string, fetch?: (url: string) => Promise<unknown>) {
   // ---- the Facebook tab, with the real content script ----
   const page = fixture(fixtureName);
   let contentListener: ContentListener | undefined;
@@ -47,7 +47,7 @@ async function extension(fixtureName: string, url: string) {
   window.document.head.innerHTML = /<head>([\s\S]*)<\/head>/.exec(html)![1]!;
   window.document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(html)![1]!.replace(/<script[\s\S]*?<\/script>/g, "");
   const panel = window.document as unknown as Document;
-  (window as unknown as { fetch: unknown }).fetch = async () => { throw new TypeError("no network in tests"); };
+  (window as unknown as { fetch: unknown }).fetch = fetch ?? (async () => { throw new TypeError("no network in tests"); });
 
   const local: Record<string, unknown> = {};
   const counts = { syncCalls: 0, inflight: 0 };
@@ -303,4 +303,64 @@ test("full stack on the live composer capture: a refused commit is recorded and 
   assert.equal(ui.panel.getElementById("receipt-summary")!.textContent, "No approvals for this pack yet.");
   assert.equal(ui.panel.getElementById("progress-card")!.hidden, true);
   assert.match(ui.banner(), /Current progress and receipts cleared.*Earlier archives and saved pack versions remain/);
+});
+
+
+function personalModel() {
+  let chats = 0;
+  return async (url: string) => {
+    const path = new URL(url).pathname;
+    let data: unknown;
+    if (path === "/api/version") data = { version: "0.12.0" };
+    else if (path === "/api/tags") data = { models: [{ name: "qwen3:latest" }] };
+    else if (path === "/api/chat" && ++chats === 1) data = { message: { content: JSON.stringify({ categories: ["Software Company"] }) } };
+    else if (path === "/api/chat") data = { message: { content: JSON.stringify({ bio: "Northline Studio tracks retainer hours for small agencies.", launchPost: "Welcome to Northline Studio. Follow our page for retainer-hour tracking updates." }) } };
+    else throw new Error(`Unexpected ${path}`);
+    return { ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(data), body: null };
+  };
+}
+
+test("bundled personal AI workflow previews without Facebook writes and applies the approved About screen once", async () => {
+  const ui = await extension("page-about", PROFILE_URL, personalModel());
+  const saves = countClicks(ui.page, ["fb-save"]);
+  const bio = ui.page.getElementById("fb-bio") as HTMLTextAreaElement;
+  let bioSaves = 0;
+  ui.page.querySelector("#fb-bio-editor [data-enables]")!.addEventListener("click", () => { bioSaves += 1; });
+  const initialBio = bio.value;
+  ui.type("page-name", "Northline Studio");
+  ui.type("media-profile", "optional");
+  ui.type("media-cover", "optional");
+  ui.type("personal-facts", "Business name: Northline Studio\nCategory: Software Company\nAbout: Northline Studio tracks retainer hours for small agencies.");
+  await ui.click("personal-prepare");
+  assert.equal(ui.panel.getElementById("personal-review")!.hidden, false, ui.panel.getElementById("personal-status")!.textContent ?? "");
+  assert.equal(bio.value, initialBio, "review preparation never writes to the Facebook form");
+  assert.equal(saves["fb-save"], 0);
+  assert.equal(ui.disabled("personal-approve"), false, ui.panel.getElementById("personal-reasons")!.textContent ?? "");
+  await ui.click("personal-approve");
+  assert.equal(bio.value, "Northline Studio tracks retainer hours for small agencies.");
+  assert.equal(bioSaves, 1, `${ui.banner()} | ${ui.panel.getElementById("personal-status")!.textContent} | ${ui.panel.getElementById("personal-reasons")!.textContent}`);
+  assert.equal(saves["fb-save"], 0, "the unrelated Address editor is not saved");
+  assert.equal(ui.disabled("personal-approve"), true);
+  await ui.click("personal-approve");
+  assert.equal(bioSaves, 1);
+});
+
+
+test("personal approval refuses ambiguous Save controls when two editors have planned changes", async () => {
+  const ui = await extension("page-about", PROFILE_URL, personalModel());
+  const bio = ui.page.getElementById("fb-bio") as HTMLTextAreaElement;
+  const address = ui.page.getElementById("fb-address") as HTMLInputElement;
+  const initialBio = bio.value;
+  const initialAddress = address.value;
+  ui.type("page-name", "Northline Studio");
+  ui.type("media-profile", "optional");
+  ui.type("media-cover", "optional");
+  ui.type("personal-facts", "Business name: Northline Studio\nCategory: Software Company\nAbout: Northline Studio tracks retainer hours for small agencies.\nAddress: 211 SE Ankeny St");
+  await ui.click("personal-prepare");
+  assert.equal(ui.panel.getElementById("personal-review")!.hidden, false);
+  assert.equal(ui.disabled("personal-approve"), true);
+  assert.match(ui.panel.getElementById("personal-reasons")!.textContent ?? "", /Multiple editors have Save buttons/);
+  await ui.click("personal-approve");
+  assert.equal(bio.value, initialBio);
+  assert.equal(address.value, initialAddress);
 });

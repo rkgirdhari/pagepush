@@ -2,7 +2,7 @@
 // Plan → Draft → Approve & Commit controls, copy-paste fallback, and local-only storage.
 // The approval rules live in panel-state.ts and the pack rules in packs.ts; this file wires them
 // to the DOM, chrome.tabs, and chrome.storage.local.
-import { tierOffer, type FacebookPack, type FacebookTier } from "../browser.ts";
+import { DEFAULT_OLLAMA_MODEL, ollamaRunner, ollamaStatus, tierOffer, type FacebookPack, type FacebookTier } from "../browser.ts";
 import { isContentEvent, type ContentEvent, type ContentReply, type PanelRequest } from "./messages.ts";
 import {
   CTA_SUGGESTIONS,
@@ -40,6 +40,9 @@ import { load, saver } from "./storage.ts";
 import { wireCopyPanel, type CopyPanel } from "./copy-panel.ts";
 import { buildSprintReceipt, receiptFileName } from "./receipt.ts";
 import { readVersions, restoreVersion, saveVersion } from "./version-history.ts";
+import { personalDraft } from "./personal-draft.ts";
+import { readBriefFile } from "./docfile.ts";
+import { companyContent, mergeCompanyFacebook } from "./company-content.ts";
 import manifest from "../../manifest.json" with { type: "json" };
 
 const FACEBOOK_TAB = /^https:\/\/([a-z0-9-]+\.)*facebook\.com\//i;
@@ -54,6 +57,9 @@ let starting = true;
 let revision = 0;
 let dataGeneration = 0;
 let copyPanel: CopyPanel | undefined;
+let personalPlanHash: string | null = null;
+let personalFactsRevision = 0;
+let personalDraftWarnings: string[] = [];
 const available = (): boolean => !clearing && !starting;
 const store = saver(chrome.storage.local);
 
@@ -70,6 +76,7 @@ const commitButton = $<HTMLButtonElement>("commit");
 // ---------- setup ----------
 
 function buildStaticControls(): void {
+  buildCompanyContent();
   const mode = $<HTMLSelectElement>("hours-mode");
   mode.append(option("", "Not set"));
   for (const item of HOURS_MODES) mode.append(option(item, item));
@@ -117,6 +124,43 @@ function option(value: string, text: string): HTMLOptionElement {
   el.value = value;
   el.textContent = text;
   return el;
+}
+
+/** Prepared text is a local review/copy library; no platform is contacted here. */
+function buildCompanyContent(): void {
+  const f = companyContent.facebook, l = companyContent.linkedin, y = companyContent.youtube;
+  const sections: { id: string; title: string; note: string; fields: [string, string, string][] }[] = [
+    { id: "facebook", title: "Facebook Business Page", note: "Category is a suggestion; select an option Facebook actually offers.", fields: [
+      ["name", "Page name", f.name], ["category", "Suggested category", f.categorySuggestion], ["bio", "Bio", f.bio],
+      ["website", "Website", f.website], ["email", "Public contact email", f.email], ["post", "Opening post", f.launchPost],
+    ] },
+    { id: "linkedin", title: "LinkedIn Company Page", note: "The Page identifier and industry are suggestions, not checked for availability. Confirm company size and company type yourself.", fields: [
+      ["name", "Company name", l.name], ["slug", "Suggested public Page identifier", l.publicSlugSuggestion], ["tagline", "Tagline", l.tagline],
+      ["industry", "Suggested industry", l.industrySuggestion], ["location", "Company location to confirm", l.location],
+      ["about", "About", l.about], ["website", "Website", l.website], ["post", "Opening post", l.openingPost],
+    ] },
+    { id: "youtube", title: "YouTube Channel", note: "The suggested handle is not checked or reserved. You must select your profile image and banner.", fields: [
+      ["name", "Channel name", y.name], ["handle", "Suggested handle", y.handleSuggestion], ["description", "Channel description", y.description],
+      ["website", "Website", y.website], ["email", "Public contact email", y.email],
+    ] },
+  ];
+  $("company-content").replaceChildren(...sections.map((section) => {
+    const details = document.createElement("details"); details.dataset.companyPlatform = section.id;
+    const summary = document.createElement("summary"); summary.textContent = section.title;
+    const note = document.createElement("p"); note.className = "muted"; note.textContent = section.note;
+    const fields = section.fields.map(([id, label, text]) => {
+      const wrap = document.createElement("div"); wrap.className = "paste";
+      const head = document.createElement("header");
+      const title = document.createElement("strong"); title.textContent = label;
+      const button = document.createElement("button"); button.type = "button"; button.textContent = "Copy";
+      button.dataset.companyCopy = `${section.id}-${id}`;
+      button.setAttribute("aria-label", `Copy ${section.title} ${label}`);
+      button.addEventListener("click", () => { void copy(text, button); });
+      const value = document.createElement("pre"); value.textContent = text;
+      head.append(title, button); wrap.append(head, value); return wrap;
+    });
+    details.append(summary, note, ...fields); return details;
+  }));
 }
 
 // ---------- state changes ----------
@@ -288,13 +332,11 @@ async function draft(): Promise<void> {
   }
 }
 
-async function approveAndCommit(): Promise<void> {
+async function approveAndCommit(approvedAt = new Date()): Promise<void> {
   const session = state.session;
   if (!session || busy || !available() || !commitReadiness(state, { activeTabId }).ok) return;
   const startedRevision = revision, generation = dataGeneration;
   const current = (): boolean => available() && revision === startedRevision && dataGeneration === generation && state.session === session && commitReadiness(state, { activeTabId }).ok;
-  // The moment the person approved this plan hash; it goes into the sprint receipt.
-  const approvedAt = new Date();
   busy = true;
   render();
   try {
@@ -329,6 +371,135 @@ async function approveAndCommit(): Promise<void> {
   }
 }
 
+// The personal path presents the plan before any Facebook draft writes. One approval then drafts,
+// verifies and attempts the final actions for this exact view, using the existing controller gates.
+function personalReadiness(): { ok: boolean; reasons: string[] } {
+  const session = state.session;
+  if (!session || session.plan.planHash !== personalPlanHash) return { ok: false, reasons: ["Generate and prepare a review for this screen first."] };
+  const projected = {
+    ...state,
+    checklist: { ...state.checklist, reviewedPage: true },
+    session: {
+      ...session,
+      drafted: session.drafted ?? { at: "", applied: session.plan.actions.filter((a) => a.phase === "draft").map((a) => a.id), unconfirmed: [] },
+    },
+  };
+  const readiness = commitReadiness(projected, { activeTabId });
+  const reasons = [...readiness.reasons];
+  if (session.plan.gates.some((gate) => gate.code === "captcha")) reasons.push("Solve the captcha on Facebook, then plan this view again.");
+  if (session.plan.warnings.some((item) => item.code === "ambiguous-save")) reasons.push("Multiple editors have Save buttons. Open one editor at a time, then prepare a new review.");
+  return { ok: reasons.length === 0, reasons };
+}
+
+function personalStatus(text: string, tone: "info" | "good" | "warn" | "bad" = "info"): void {
+  $("personal-status").textContent = text;
+  $("personal-status").dataset.tone = tone;
+}
+
+async function preparePersonal(): Promise<void> {
+  if (!available() || busy) return;
+  personalPlanHash = null;
+  const startedRevision = revision, generation = dataGeneration, factsRevision = personalFactsRevision;
+  const notes = $<HTMLTextAreaElement>("personal-facts").value;
+  const pack = structuredClone(state.pack);
+  const current = (): boolean => available() && revision === startedRevision && dataGeneration === generation && personalFactsRevision === factsRevision;
+  const discarded = (): void => {
+    if (available() && dataGeneration === generation) personalStatus("The pack or business facts changed while AI was working. The old result was discarded; generate again.", "warn");
+  };
+  let generatedPrint: string | null = null;
+  busy = true;
+  render();
+  try {
+    const wanted = $<HTMLInputElement>("ollama-model").value.trim() || DEFAULT_OLLAMA_MODEL;
+    personalStatus("Checking the local Ollama model…");
+    const fetch = window.fetch.bind(window);
+    const found = await ollamaStatus(wanted, { fetch });
+    if (!current()) { discarded(); return; }
+    if (!found.ok) { personalStatus(`${found.message} Start Ollama and try again.`, "warn"); return; }
+    // This personal workstation already has a smaller Qwen 3.5 4B model; prefer it to a larger
+    // unmatched model when the configured default is absent. The chosen name is shown in status.
+    const model = found.match ?? found.models.find((name) => /^qwen3\.5:4b/i.test(name)) ?? found.models[0];
+    if (!model) { personalStatus("No Ollama model is installed. Use Check / Load Model below, then try again.", "warn"); return; }
+    personalStatus(`Preparing your Page content with ${model}…`);
+    const runner = ollamaRunner(model, { fetch });
+    const result = await personalDraft(pack, notes, {
+      complete: (input) => current() ? runner.complete(input) : Promise.resolve({ ok: false, code: "runtime", message: "Draft superseded." }),
+    });
+    if (!current()) { discarded(); return; }
+    if (!result.ok) { personalStatus(result.message, "warn"); return; }
+    const before = state.pack.page.name.trim() ? saveVersion(state) : state;
+    commitState(editPack(before, result.pack), { renderForm: true });
+    generatedPrint = packFingerprint(result.pack);
+    personalDraftWarnings = result.warnings;
+    personalStatus(`AI prepared the content. ${result.warnings.join(" ")} Checking the open Facebook screen…`, result.warnings.length ? "warn" : "good");
+  } catch {
+    if (current()) personalStatus("Could not prepare the AI draft. Your existing pack was not changed.", "bad");
+  } finally {
+    busy = false;
+    render();
+  }
+  if (!generatedPrint || !available() || generation !== dataGeneration || packFingerprint(state.pack) !== generatedPrint) return;
+  await reviewPersonalScreen();
+}
+
+async function reviewPersonalScreen(): Promise<void> {
+  if (!available() || busy) return;
+  personalPlanHash = null;
+  const generation = dataGeneration, print = packFingerprint(state.pack);
+  const priorSession = state.session;
+  await planView();
+  if (!available() || generation !== dataGeneration || packFingerprint(state.pack) !== print) return;
+  const session = state.session;
+  if (!session || session === priorSession || session.stale || session.packPrint !== print) {
+    personalStatus("This Facebook screen could not be planned. Open the correct Page screen and try again; the pack is unchanged.", "warn");
+    return;
+  }
+  personalPlanHash = session.plan.planHash;
+  personalStatus("Review the content and actions on this screen below. No Facebook form values have been entered by this review.", "good");
+  render();
+}
+
+async function applyPersonal(): Promise<void> {
+  const session = state.session;
+  if (!session || busy || !available() || !personalReadiness().ok) return;
+  const approvedAt = new Date();
+  const startedRevision = revision, generation = dataGeneration;
+  let activeSession = session;
+  const current = (): boolean => available() && revision === startedRevision && dataGeneration === generation && state.session === activeSession && personalPlanHash === activeSession.plan.planHash;
+  let readyToCommit = false;
+  busy = true;
+  render();
+  try {
+    if (!activeSession.drafted && activeSession.plan.actions.some((action) => action.phase === "draft")) {
+      const result = await send({ type: "pagepush:draft", planHash: activeSession.plan.planHash }, activeSession.tabId, current);
+      if (!current()) return;
+      if (failure(result) || "error" in result || !result.reply.ok || !result.reply.draft) {
+        personalStatus("The approved draft could not be applied. Check Facebook before trying again.", "warn");
+        return;
+      }
+      commitState(recordDraft(state, result.reply.draft));
+      activeSession = state.session!;
+      if (result.reply.draft.unconfirmed.length) {
+        personalStatus("Some fields did not stick. No final action was attempted; check Facebook and prepare a new review.", "warn");
+        return;
+      }
+    }
+    if (!current()) return;
+    // The approval click is the user's confirmation that they reviewed the displayed output.
+    commitState({ ...state, checklist: { ...state.checklist, reviewedPage: true } });
+    const ready = commitReadiness(state, { activeTabId });
+    if (!ready.ok) { personalStatus(ready.reasons.join(" "), "warn"); return; }
+    readyToCommit = true;
+  } finally {
+    busy = false;
+    render();
+  }
+  if (readyToCommit && current()) {
+    await approveAndCommit(approvedAt);
+    personalStatus("The approved action was attempted or refused. Check the status above and verify the outcome on Facebook before retrying.", "warn");
+  }
+}
+
 // ---------- rendering ----------
 
 function render(options: { renderForm?: boolean } = {}): void {
@@ -346,6 +517,7 @@ function render(options: { renderForm?: boolean } = {}): void {
   renderPaste();
   renderReceipts();
   renderVersions();
+  renderPersonal();
   renderControls();
 }
 
@@ -589,6 +761,11 @@ function renderControls(): void {
   planButton.disabled = busy || !available();
   draftButton.disabled = busy || !available() || !canDraft.ok;
   commitButton.disabled = busy || !available() || !canCommit.ok;
+  $<HTMLButtonElement>("personal-prepare").disabled = busy || !available();
+  $<HTMLButtonElement>("personal-replan").disabled = busy || !available();
+  $<HTMLButtonElement>("personal-file-button").disabled = busy || !available();
+  $<HTMLButtonElement>("personal-approve").disabled = busy || !available() || !personalReadiness().ok;
+  $<HTMLButtonElement>("company-load-facebook").disabled = busy || !available();
   const reasons = state.session ? (state.session.drafted ? canCommit.reasons : canDraft.ok ? canCommit.reasons.filter((r) => !r.startsWith("Tick")) : canDraft.reasons) : [];
   $("reasons").replaceChildren(...reasons.map((reason) => plainItem(reason)));
 }
@@ -619,6 +796,45 @@ async function copy(text: string, button: HTMLButtonElement): Promise<void> {
   setTimeout(() => { button.textContent = "Copy"; }, 1500);
 }
 
+function renderPersonal(): void {
+  const session = state.session;
+  const show = Boolean(session && personalPlanHash && session.plan.planHash === personalPlanHash);
+  $("personal-review").hidden = !show;
+  if (!show || !session) return;
+  $("personal-target").textContent = `Page: ${state.pack.page.name} · Screen: ${session.url}`;
+  const values: [string, string][] = [
+    ["Suggested categories", state.pack.page.categories.join(", ")],
+    ["Bio", state.pack.page.bio ?? "Not drafted"],
+    ["Launch post", state.pack.launchPost?.text ?? "Not drafted"],
+  ];
+  $("personal-copy").replaceChildren(...values.map(([label, value]) => {
+    const block = document.createElement("div");
+    const heading = document.createElement("strong"); heading.textContent = label;
+    const text = document.createElement("pre"); text.textContent = value;
+    block.append(heading, text); return block;
+  }));
+  const plan = session.plan;
+  const actions = plan.actions.map((action) => {
+    if (action.phase === "commit") return `On approval: ${action.preview}`;
+    const value = typeof action.value === "string" ? action.value
+      : Array.isArray(action.value) ? action.value.join(", ") : JSON.stringify(action.value);
+    return `Apply after approval: ${action.label}: ${value ?? ""}`;
+  });
+  $("personal-actions").replaceChildren(...(actions.length ? actions : ["No actions available on this screen."]).map((text) => {
+    const item = plainItem(text); item.style.whiteSpace = "pre-wrap"; item.style.overflowWrap = "anywhere"; return item;
+  }));
+  const extra = plan.preview.filter((line) => !plan.actions.some((action) => action.preview === line));
+  $("personal-issues").replaceChildren(
+    ...personalDraftWarnings.map((message) => issueItem("warning", message)),
+    ...plan.errors.map((item) => issueItem("error", item.message)),
+    ...plan.warnings.map((item) => issueItem("warning", item.message)),
+    ...plan.gates.map((gate) => issueItem("warning", gate.message)),
+    ...extra.map((line) => issueItem("warning", line)),
+    ...plan.deferred.filter((id) => tierFields(state.pack.tier).has(id)).map((id) => issueItem("warning", `${fieldById(id).labels[0]} is on another screen.`)),
+  );
+  $("personal-reasons").replaceChildren(...personalReadiness().reasons.map(plainItem));
+}
+
 // ---------- events ----------
 
 form.addEventListener("input", (event) => {
@@ -641,6 +857,53 @@ form.addEventListener("submit", (event) => event.preventDefault());
 for (const radio of document.querySelectorAll<HTMLInputElement>("input[name='tier']")) {
   radio.addEventListener("change", () => { if (radio.checked) setTier(radio.value as FacebookTier); });
 }
+
+$<HTMLTextAreaElement>("personal-facts").addEventListener("input", () => {
+  personalFactsRevision += 1;
+  if (personalPlanHash) { personalPlanHash = null; personalStatus("Facts changed. Generate a new review before approving.", "info"); render(); }
+});
+$("personal-file-button").addEventListener("click", () => {
+  if (available() && !busy) $<HTMLInputElement>("personal-file").click();
+});
+$<HTMLInputElement>("personal-file").addEventListener("change", async () => {
+  if (!available() || busy) return;
+  const input = $<HTMLInputElement>("personal-file");
+  const file = input.files?.[0]; input.value = "";
+  if (!file) return;
+  const token = ++personalFactsRevision, generation = dataGeneration;
+  try {
+    const result = await readBriefFile(file);
+    if (!available() || generation !== dataGeneration || token !== personalFactsRevision) return;
+    if (!result.ok) { personalStatus(result.message, "warn"); return; }
+    $<HTMLTextAreaElement>("personal-facts").value = result.text;
+    personalPlanHash = null;
+    render();
+    personalStatus("Document read locally. Review the facts, then generate the AI draft.", "good");
+  } catch {
+    if (available() && generation === dataGeneration && token === personalFactsRevision) personalStatus("Could not read that document. Try a text file instead.", "warn");
+  }
+});
+$("personal-prepare").addEventListener("click", () => { void preparePersonal(); });
+$("personal-replan").addEventListener("click", () => { void reviewPersonalScreen(); });
+$("personal-approve").addEventListener("click", () => { void applyPersonal(); });
+
+$("company-load-facebook").addEventListener("click", () => {
+  if (!available() || busy) return;
+  const result = mergeCompanyFacebook(state.pack);
+  if (!result.ok) {
+    $("company-status").textContent = result.message;
+    return;
+  }
+  if (!result.added.length) {
+    $("company-status").textContent = "The existing pack already has these fields. Nothing was changed.";
+    return;
+  }
+  const before = saveVersion(state);
+  personalPlanHash = null;
+  personalDraftWarnings = [];
+  commitState(editPack(before, result.pack), { renderForm: true });
+  $("company-status").textContent = `Added ${result.added.join(", ")}. Existing values were preserved and the prior pack was saved in Version History. Review the suggested category and prepare a Facebook screen before approval.`;
+});
 
 $("starter").addEventListener("click", () => {
   if (!available()) return;
@@ -746,6 +1009,9 @@ $("clear").addEventListener("click", async () => {
   try {
     await store.clear();
     state = initialState();
+    personalPlanHash = null; personalFactsRevision += 1; personalDraftWarnings = [];
+    $<HTMLTextAreaElement>("personal-facts").value = "";
+    personalStatus("Uses an installed local Ollama model. Configure it in the AI drafting card below.");
     $<HTMLInputElement>("ollama-model").value = "";
     clearing = false; starting = false;
     render({ renderForm: true });

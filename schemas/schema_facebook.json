@@ -24,34 +24,107 @@
     "commit": "Create Page, Save, the action-button Save, and Post are commit actions. They run only after Approve & Commit for this exact plan hash.",
     "media": "Profile picture and cover photo are attached by the person. The shim tracks them as a checklist and, when the pack marks one required, blocks commit until the file input has a file.",
     "secrets": "Packs never carry passwords, two-factor codes, or access tokens. A sign-in page is refused.",
-    "pageSignals": ["Business Dashboard", "Manage Page", "Professional dashboard", "Meta Business Suite", "Edit Page", "Page settings", "Ad Center", "Boost post", "Switch into Page", "Insights"],
-    "createPaths": ["/pages/create", "/pages/creation"],
-    "hoursModes": ["No hours available", "Always open", "Open on selected hours"],
+    "pageSignals": [
+      "Business Dashboard",
+      "Manage Page",
+      "Professional dashboard",
+      "Meta Business Suite",
+      "Edit Page",
+      "Page settings",
+      "Ad Center",
+      "Boost post",
+      "Switch into Page",
+      "Insights"
+    ],
+    "createPaths": [
+      "/pages/create",
+      "/pages/creation"
+    ],
+    "hoursModes": [
+      "No hours available",
+      "Always open",
+      "Open on selected hours"
+    ],
     "tiers": {
       "essentials": {
         "name": "Facebook Business Page Setup Sprint: Essentials",
         "priceUsd": 5,
         "promise": "Page name, category, bio, and the main contact details, drafted into the Page form you have open. Nothing is created or saved until you click Approve & Commit.",
-        "fields": ["pageName", "categories", "bio", "website", "phone", "email", "profilePicture", "coverPhoto", "createPage", "saveChanges"]
+        "fields": [
+          "pageName",
+          "categories",
+          "bio",
+          "website",
+          "phone",
+          "email",
+          "profilePicture",
+          "coverPhoto",
+          "createPage",
+          "saveChanges"
+        ]
       },
       "standard": {
         "name": "Facebook Business Page Setup Sprint: Standard Business",
         "priceUsd": 15,
         "promise": "Everything in Essentials plus address, hours, and the action button, drafted into the Page forms you have open. Nothing is saved until you click Approve & Commit.",
-        "fields": ["pageName", "categories", "bio", "website", "phone", "email", "address", "city", "zip", "hoursMode", "ctaType", "ctaUrl", "ctaSave", "profilePicture", "coverPhoto", "createPage", "saveChanges"]
+        "fields": [
+          "pageName",
+          "categories",
+          "bio",
+          "website",
+          "phone",
+          "email",
+          "address",
+          "city",
+          "zip",
+          "hoursMode",
+          "hoursSchedule",
+          "ctaType",
+          "ctaUrl",
+          "ctaSave",
+          "profilePicture",
+          "coverPhoto",
+          "createPage",
+          "saveChanges"
+        ]
       },
       "launch": {
         "name": "Facebook Business Page Setup Sprint: Full Launch + Post",
         "priceUsd": 50,
         "promise": "Everything in Standard Business plus a launch post drafted into the Page composer. Nothing is saved or posted until you click Approve & Commit.",
-        "fields": ["pageName", "categories", "bio", "website", "phone", "email", "address", "city", "zip", "hoursMode", "ctaType", "ctaUrl", "ctaSave", "launchPost", "publishPost", "profilePicture", "coverPhoto", "createPage", "saveChanges"]
+        "fields": [
+          "pageName",
+          "categories",
+          "bio",
+          "website",
+          "phone",
+          "email",
+          "address",
+          "city",
+          "zip",
+          "hoursMode",
+          "hoursSchedule",
+          "ctaType",
+          "ctaUrl",
+          "ctaSave",
+          "launchPost",
+          "publishPost",
+          "profilePicture",
+          "coverPhoto",
+          "createPage",
+          "saveChanges"
+        ]
       }
     }
   },
   "fields": [
     {
       "id": "pageName",
-      "labels": ["Page name", "Page name (required)", "Name of your Page"],
+      "labels": [
+        "Page name",
+        "Page name (required)",
+        "Name of your Page"
+      ],
       "path": "page.name",
       "control": "text",
       "required": true,
@@ -62,7 +135,12 @@
     },
     {
       "id": "categories",
-      "labels": ["Categories", "Search category", "Category", "Category (required)"],
+      "labels": [
+        "Categories",
+        "Search category",
+        "Category",
+        "Category (required)"
+      ],
       "path": "page.categories",
       "control": "tokens",
       "taxonomy": true,
@@ -75,17 +153,26 @@
     },
     {
       "id": "bio",
-      "labels": ["Introduce yourself", "Bio", "Bio (optional)", "Intro"],
+      "labels": [
+        "Introduce yourself",
+        "Bio",
+        "Bio (optional)",
+        "Intro"
+      ],
       "path": "page.bio",
       "control": "textarea",
-      "maxLength": 255,
+      "maxLength": 101,
       "step": "create",
       "phase": "draft",
-      "notes": "Verified on About > Intro > Edit bio: a <label> \"Introduce yourself\" wrapping <textarea maxlength=255>. Any view's own maxlength still tightens the cap when lower. The /pages/creation/ step has no bio field; the bio is set afterwards in the About editor."
+      "notes": "Facebook caps the Page bio at 101 characters (operator dry run, 2026-11-25). The 2026-11-25 DOM capture saw maxlength=255 on the textarea; the stricter 101 wins, and a lower live maxlength still applies."
     },
     {
       "id": "website",
-      "labels": ["Website", "Website URL", "Link"],
+      "labels": [
+        "Website",
+        "Website URL",
+        "Link"
+      ],
       "path": "contact.website",
       "control": "url",
       "format": "url",
@@ -95,7 +182,10 @@
     },
     {
       "id": "phone",
-      "labels": ["Phone number", "Phone"],
+      "labels": [
+        "Phone number",
+        "Phone"
+      ],
       "path": "contact.phone",
       "control": "text",
       "pattern": "^\\+?[0-9][0-9 ().-]{5,22}$",
@@ -105,7 +195,10 @@
     },
     {
       "id": "email",
-      "labels": ["Email", "Email address"],
+      "labels": [
+        "Email",
+        "Email address"
+      ],
       "path": "contact.email",
       "control": "email",
       "format": "email",
@@ -115,7 +208,10 @@
     },
     {
       "id": "address",
-      "labels": ["Address", "Street address"],
+      "labels": [
+        "Address",
+        "Street address"
+      ],
       "path": "contact.address",
       "control": "text",
       "maxLength": 200,
@@ -125,7 +221,10 @@
     },
     {
       "id": "city",
-      "labels": ["City/Town", "City"],
+      "labels": [
+        "City/Town",
+        "City"
+      ],
       "path": "contact.city",
       "control": "text",
       "step": "location",
@@ -134,7 +233,11 @@
     },
     {
       "id": "zip",
-      "labels": ["ZIP code", "Postal code", "ZIP"],
+      "labels": [
+        "ZIP code",
+        "Postal code",
+        "ZIP"
+      ],
       "path": "contact.zip",
       "control": "text",
       "maxLength": 12,
@@ -144,7 +247,10 @@
     },
     {
       "id": "hoursMode",
-      "labels": ["Hours", "Business hours"],
+      "labels": [
+        "Hours",
+        "Business hours"
+      ],
       "path": "hours.mode",
       "control": "choice",
       "step": "hours",
@@ -152,9 +258,31 @@
       "notes": "Radio group. Per-day opening times stay manual in v1 and are listed in the preview."
     },
     {
+      "id": "hoursSchedule",
+      "labels": [
+        "Hours",
+        "Business hours",
+        "Opening hours"
+      ],
+      "path": "hours.schedule",
+      "control": "hours",
+      "step": "hours",
+      "phase": "draft",
+      "notes": "Per-day opening and closing times, staged only when every configured day matches a recognised row (weekday-named group with time inputs, time selects, or labelled time comboboxes, plus an optional open/closed switch). Unverified against live Facebook: the hours editor stays locked until the Page has an address. Unrecognised editors fall back to the copy-paste hours note."
+    },
+    {
       "id": "ctaType",
-      "labels": ["Choose an option", "Choose a button", "Which button do you want people to see?"],
-      "within": ["Action button", "Add action button", "Edit action button", "Add button"],
+      "labels": [
+        "Choose an option",
+        "Choose a button",
+        "Which button do you want people to see?"
+      ],
+      "within": [
+        "Action button",
+        "Add action button",
+        "Edit action button",
+        "Add button"
+      ],
       "path": "cta.type",
       "control": "choice",
       "step": "cta",
@@ -163,8 +291,18 @@
     },
     {
       "id": "ctaUrl",
-      "labels": ["Add website link", "Website", "Website URL", "Link"],
-      "within": ["Action button", "Add action button", "Edit action button", "Add button"],
+      "labels": [
+        "Add website link",
+        "Website",
+        "Website URL",
+        "Link"
+      ],
+      "within": [
+        "Action button",
+        "Add action button",
+        "Edit action button",
+        "Add button"
+      ],
       "path": "cta.url",
       "control": "url",
       "format": "url",
@@ -174,8 +312,15 @@
     },
     {
       "id": "ctaSave",
-      "labels": ["Save"],
-      "within": ["Action button", "Add action button", "Edit action button", "Add button"],
+      "labels": [
+        "Save"
+      ],
+      "within": [
+        "Action button",
+        "Add action button",
+        "Edit action button",
+        "Add button"
+      ],
       "path": "commit.saveActionButton",
       "control": "button",
       "step": "cta",
@@ -183,8 +328,14 @@
     },
     {
       "id": "launchPost",
-      "labels": ["What's on your mind?", "Create a public post…", "Write something..."],
-      "within": ["Create post"],
+      "labels": [
+        "What's on your mind?",
+        "Create a public post…",
+        "Write something..."
+      ],
+      "within": [
+        "Create post"
+      ],
       "path": "launchPost.text",
       "control": "textarea",
       "maxLength": 63206,
@@ -194,8 +345,12 @@
     },
     {
       "id": "publishPost",
-      "labels": ["Post"],
-      "within": ["Create post"],
+      "labels": [
+        "Post"
+      ],
+      "within": [
+        "Create post"
+      ],
       "path": "commit.publishLaunchPost",
       "control": "button",
       "step": "post",
@@ -204,7 +359,10 @@
     },
     {
       "id": "profilePicture",
-      "labels": ["Add profile picture", "Profile picture"],
+      "labels": [
+        "Add profile picture",
+        "Profile picture"
+      ],
       "path": "media.profilePicture",
       "control": "file",
       "step": "customize",
@@ -212,7 +370,10 @@
     },
     {
       "id": "coverPhoto",
-      "labels": ["Add cover photo", "Cover photo"],
+      "labels": [
+        "Add cover photo",
+        "Cover photo"
+      ],
       "path": "media.coverPhoto",
       "control": "file",
       "step": "customize",
@@ -220,7 +381,10 @@
     },
     {
       "id": "createPage",
-      "labels": ["Create a Page", "Create Page"],
+      "labels": [
+        "Create a Page",
+        "Create Page"
+      ],
       "path": "commit.createPage",
       "control": "button",
       "step": "create",
@@ -229,7 +393,10 @@
     },
     {
       "id": "saveChanges",
-      "labels": ["Save", "Save changes"],
+      "labels": [
+        "Save",
+        "Save changes"
+      ],
       "path": "commit.saveChanges",
       "control": "button",
       "pick": "last",

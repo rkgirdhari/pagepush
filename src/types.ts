@@ -14,6 +14,7 @@ export type ControlKind =
   | "file"
   | "button"
   | "choice"
+  | "hours"
   | "pricing"
   | "features"
   | "faq"

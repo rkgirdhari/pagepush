@@ -179,7 +179,12 @@ function rejectText(
   if (minWords != null && wordCount(text) < minWords) return "words";
   const leak = leaked(text, facts);
   if (leak) return leak;
-  if (ungrounded(text, facts, platform === "facebook" ? FACEBOOK_VOCABULARY : undefined)) return "grounding";
+  if (platform === "facebook") {
+    const reason = facebookUngrounded(text, facts);
+    if (reason) return reason;
+  } else if (ungrounded(text, facts)) {
+    return "grounding";
+  }
   if (platform === "appsumo") {
     if (text.includes("\u2014") || text.includes("!") || /\p{Extended_Pictographic}/u.test(text)) return "voice";
     for (const word of banned()) {
@@ -213,6 +218,59 @@ function ungrounded(text: string, facts: string, extra?: readonly string[]): boo
   const allowed = new Set([...contentWords(facts), ...(extra ?? [])]);
   const used = contentWords(text);
   return used.length === 0 || used.some((word) => !allowed.has(word));
+}
+
+/** Marketing claims a model likes to add. Each is allowed only when the facts already say it. */
+const CLAIM_WORDS = [
+  "award", "awards", "award-winning", "best", "leading", "top-rated", "certified", "licensed", "accredited",
+  "insured", "guaranteed", "guarantee", "founded", "established", "since", "family-owned", "years", "decades",
+  "voted", "rated", "nationwide", "worldwide", "international", "global", "official partner", "#1", "number one",
+];
+
+/** Capitalised words Facebook copy may use without the facts naming them. */
+const NEUTRAL_NAMES = new Set(["facebook", "page", "i", "we", "our", "you", "your", "hello", "hi", "welcome"]);
+
+/** Light stemming so "hours", "tracking", and "tracked" ground against "hour" and "track". */
+function stem(word: string): string {
+  return word.replace(/(ies)$/, "y").replace(/(ing|ed|es|s)$/, "").replace(/(.)\1$/, "$1");
+}
+
+/**
+ * Facebook copy may paraphrase and summarise the facts. It is set aside only when it adds
+ * something a person would have to verify:
+ * - a number, phone, ZIP, or street number that is not in the facts ("number");
+ * - a proper name (a capitalised word mid-sentence) that the facts do not contain ("name");
+ * - a marketing claim (award, certified, since 1998, family-owned, ...) the facts do not make ("claim");
+ * - copy that is mostly about something else: under 40% of its content words grounded ("grounding").
+ * URLs, emails, dates, and prices are checked before this, in leaked().
+ */
+export function facebookUngrounded(text: string, facts: string): string | null {
+  const factsLower = facts.toLowerCase();
+  const factDigits = new Set(facts.match(/\d+/g) ?? []);
+  const factDigitsJoined = facts.replace(/\D/g, "");
+  for (const run of text.match(/\d+/g) ?? []) {
+    if (!factDigits.has(run) && !factDigitsJoined.includes(run)) return "number";
+  }
+  for (const claim of CLAIM_WORDS) {
+    const pattern = new RegExp(`(^|[^a-z0-9#-])${claim.replace(/[#-]/g, "\\$&")}($|[^a-z0-9-])`, "i");
+    if (pattern.test(text) && !pattern.test(facts)) return "claim";
+  }
+  for (const sentence of text.split(/(?<=[.!?:])\s+|\n+/)) {
+    const words = sentence.match(/[\p{L}][\p{L}'’.&-]*/gu) ?? [];
+    // The first word of a sentence is capitalised anyway; every later capitalised word is a name.
+    for (const word of words.slice(1)) {
+      const bare = word.replace(/[.'’]+$/, "");
+      if (!/^\p{Lu}/u.test(bare)) continue;
+      const lower = bare.toLowerCase();
+      if (NEUTRAL_NAMES.has(lower) || FACEBOOK_VOCABULARY.includes(lower)) continue;
+      if (!factsLower.includes(lower)) return "name";
+    }
+  }
+  const allowed = new Set([...contentWords(facts), ...FACEBOOK_VOCABULARY].map(stem));
+  const used = contentWords(text).map(stem);
+  if (!used.length) return "grounding";
+  const grounded = used.filter((word) => allowed.has(word)).length;
+  return grounded / used.length >= 0.4 ? null : "grounding";
 }
 
 function leaked(text: string, facts: string): string | null {
@@ -272,7 +330,24 @@ function clipWords(value: string, max: number): string {
   return (boundary > 0 ? cut.slice(0, boundary) : cut).trim();
 }
 
-export function extractObject(text: string): Record<string, unknown> | null {
+/**
+ * Removes a model's reasoning trace before anything is measured or checked: <think>…</think> and
+ * <thinking>…</thinking> blocks (qwen3, qwen3.5, deepseek-r1), an unclosed <think> up to the answer,
+ * and Ollama's "Thinking... / ...done thinking." CLI framing.
+ */
+export function stripThinking(text: string): string {
+  let out = text.replace(/<(think|thinking)>[\s\S]*?<\/\1>/gi, "");
+  out = out.replace(/^\s*Thinking\.\.\.[\s\S]*?\.\.\.done thinking\.?/i, "");
+  const open = out.search(/<(think|thinking)>/i);
+  if (open >= 0) {
+    const brace = out.indexOf("{", open);
+    out = brace >= 0 ? out.slice(0, open) + out.slice(brace) : out.slice(0, open);
+  }
+  return out.replace(/<\/?(think|thinking)>/gi, "").trim();
+}
+
+export function extractObject(raw: string): Record<string, unknown> | null {
+  const text = stripThinking(raw);
   const start = text.indexOf("{");
   if (start < 0) return null;
   let depth = 0;

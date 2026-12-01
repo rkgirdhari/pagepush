@@ -96,6 +96,43 @@
     <span id="banner-detail">Draft enters values on Facebook. Page Push clicks the final action only after you approve; check the result on Facebook.</span>
   </div>
 
+  <section class="card" aria-labelledby="personal-heading">
+    <h2 id="personal-heading">Your personal AI assistant</h2>
+    <p><strong>Hammurabi Coding Company LLC · R.K.Girdhari</strong></p>
+    <p class="muted">AI prepares a bio, launch post and available Page details for your review. Open the Facebook Page screen you manage, then generate a review. The assistant uses a local Ollama model; it does not make up missing contact information or hours.</p>
+    <details>
+      <summary>Optional: add business facts or a document</summary>
+      <p class="muted">More facts can improve the draft. Notes are sent only to your local model and are not saved separately; generated pack values are saved locally. Never include passwords or tokens.</p>
+      <label class="field" for="personal-facts">Business facts (optional)</label>
+      <textarea id="personal-facts" placeholder="Optional information about your business"></textarea>
+      <div class="row"><button id="personal-file-button" type="button">Choose a local business document</button><input id="personal-file" type="file" accept=".txt,.md,.markdown,.docx,.pdf" hidden></div>
+    </details>
+    <div class="row"><button id="personal-prepare" type="button" class="primary grow">Generate with AI &amp; prepare review</button></div>
+    <div class="row"><button id="personal-replan" type="button" class="grow">Review existing content on this screen</button></div>
+    <p id="personal-status" class="status-line" role="status" aria-live="polite">Uses an installed local Ollama model. Configure it in the AI drafting card below.</p>
+    <div id="personal-review" hidden>
+      <h3>Review the final output</h3>
+      <p id="personal-target" class="muted"></p>
+      <p class="muted">Check the AI's facts, suggested category and the actions below. Only the current Facebook screen is covered; other screens require their own review. Photos, captchas and some Facebook controls need your help.</p>
+      <div id="personal-copy" class="paste"></div>
+      <h3>Actions on this Facebook screen</h3>
+      <ul id="personal-actions" class="plain"></ul>
+      <ul id="personal-issues" class="issues"></ul>
+      <div class="row"><button id="personal-approve" type="button" class="primary grow" disabled>Approve &amp; apply this screen</button></div>
+      <ul id="personal-reasons" class="reasons" aria-live="polite"></ul>
+      <p class="muted">Approval applies the displayed draft and attempts its displayed final action. Facebook may process values as soon as they are entered. Verify the result on Facebook; an attempt is not a confirmed save or post.</p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="company-content-heading">
+    <h2 id="company-content-heading">Your prepared social content</h2>
+    <p>Facebook Business, LinkedIn Company Page, and YouTube Channel content is ready to review. The drafts are based on your public company website; confirm that they reflect your current business.</p>
+    <p class="muted">The Facebook button fills only empty fields, switches the pack to Full Launch + Post, and saves the previous pack in Version History. It does not write to Facebook. LinkedIn and YouTube content is copy-and-paste only; Page Push cannot fill or publish there.</p>
+    <div class="row"><button id="company-load-facebook" type="button" class="grow">Load Facebook content into my pack</button></div>
+    <p id="company-status" class="status-line" role="status" aria-live="polite">Review all values before using them. Select your own logo, company size and other missing details.</p>
+    <div id="company-content"></div>
+  </section>
+
   <section class="card" aria-labelledby="tier-heading">
     <h2 id="tier-heading">Sprint tier</h2>
     <div class="tiers" role="radiogroup" aria-labelledby="tier-heading">
@@ -278,6 +315,7 @@
   <section class="card" aria-labelledby="data-heading">
     <h2 id="data-heading">Local data</h2>
     <p class="muted">Packs, saved versions, plans, and the checklist stay in this browser. Drafting enters values into Facebook; optional Ollama requests go to your local Ollama server.</p>
+    <p class="muted">Prepared company content is built into this personal extension and remains after Clear All. Clearing does not erase copied text from your system clipboard or remove project files.</p>
     <p id="clear-warning" class="muted">Clear All coordinates only this panel. Other open Page Push panels or already-started writes can restore old packs, receipts or settings after clearing. Wait for other panels' activity to stop and close them before clearing; recheck and clear again if needed. Erasure across panels is not guaranteed. Downloaded files and Facebook data are not erased.</p>
     <button id="clear" type="button" class="danger">Clear All Local Data</button>
   </section>

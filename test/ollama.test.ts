@@ -116,11 +116,12 @@ test("a failed pull is reported with Ollama's own error", async () => {
   assert.match(!result.ok ? result.message : "", /file does not exist/);
 });
 
-test("the offline draft needs nothing installed and stays inside the 255-character bio cap", () => {
+test("the offline draft needs nothing installed and stays inside the 101-character bio cap", () => {
   const blank: FacebookPack = { ...structuredClone(pack), page: { ...pack.page, bio: "" }, launchPost: { text: "" } };
   const draft = offlineFacebookCopy(blank);
-  assert.equal(draft.bio, "Northline Studio: Software Company and Consulting Agency in Portland, Oregon. https://northline.example");
-  assert.ok(Array.from(draft.bio!).length <= 255);
+  // The website would push the bio to 103 characters, so it is left out whole rather than clipped.
+  assert.equal(draft.bio, "Northline Studio: Software Company and Consulting Agency in Portland, Oregon.");
+  assert.ok(Array.from(draft.bio!).length <= 101);
   assert.equal(draft.launchPost, [
     "Northline Studio is now on Facebook.",
     draft.bio,
@@ -147,7 +148,7 @@ test("an unreachable Ollama falls back to the offline draft with a warning", asy
 });
 
 test("grounded Ollama copy is used; qwen3 thinking is off and stripped", async () => {
-  const bio = "Northline Studio helps small agencies track retainer hours so clients see the burn before the month ends.";
+  const bio = "Northline Studio helps small agencies track retainer hours before the month ends.";
   const post = "Northline Studio is open.\n\nWe help small agencies track retainer hours. Book a walkthrough at https://northline.example/book";
   const { fetch, calls } = mockOllama({
     "/api/chat": () => ({ json: { message: { role: "assistant", content: `<think>planning</think>${JSON.stringify({ bio, launchPost: post })}` } } }),
@@ -161,7 +162,7 @@ test("grounded Ollama copy is used; qwen3 thinking is off and stripped", async (
   assert.equal(request.format, "json");
   assert.equal(request.think, false);
   assert.equal(request.stream, false);
-  assert.match(request.messages[1]!.content, /bio: one string, 20 to 255 characters/);
+  assert.match(request.messages[1]!.content, /bio: one string, 20 to 101 characters/);
   assert.match(request.messages[1]!.content, /Page name: Northline Studio/);
 });
 

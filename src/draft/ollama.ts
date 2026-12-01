@@ -6,7 +6,7 @@
 // origin is chrome-extension://<id>, so on some installs the person must allow it once:
 //   Windows:  setx OLLAMA_ORIGINS "chrome-extension://*"   then quit and restart Ollama.
 // See docs/OLLAMA.md.
-import type { CopyRunner, ModelResult } from "./copy.ts";
+import { stripThinking, type CopyRunner, type ModelResult } from "./copy.ts";
 
 export const OLLAMA_URL = "http://localhost:11434";
 export const DEFAULT_OLLAMA_MODEL = "qwen3";
@@ -209,7 +209,8 @@ export function ollamaRunner(model: string, options: OllamaOptions & { draftTime
       }
       const content = (result.json as { message?: { content?: unknown } }).message?.content;
       if (typeof content !== "string") return { ok: false, code: "protocol", message: "Ollama answered without message content." };
-      return { ok: true, text: content.replace(/<think>[\s\S]*?<\/think>/g, "").trim() };
+      // Reasoning arrives either in message.thinking (ignored) or inline; strip it before any check.
+      return { ok: true, text: stripThinking(content) };
     },
   };
 }

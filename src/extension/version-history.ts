@@ -22,7 +22,7 @@ export function readVersions(value: unknown): PackVersion[] {
   }).slice(0, VERSION_LIMIT).map((entry) => structuredClone(entry));
 }
 
-/** Save a snapshot only on an explicit click or just before a restore; newest first. */
+/** Save a snapshot on request or before a protected pack change; newest first. */
 export function saveVersion(state: PanelState, at = new Date()): PanelState {
   const versions = state.versions ?? [];
   if (versions[0] && packFingerprint(versions[0].pack) === packFingerprint(state.pack)) return state;

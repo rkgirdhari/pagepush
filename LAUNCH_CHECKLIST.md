@@ -22,6 +22,9 @@ decision before release.
 - [x] Prior-pack progress and receipts archived locally on pack replacement; legacy records with uncertain ownership are marked unknown. Current records can be cleared separately; deleting archives requires Clear All.
 - [x] Explicit local client-pack version history (up to 20 snapshots), with current-pack backup and a fresh plan required after restore.
 - [ ] Resolve or accept the multi-panel erase race before release: another open panel has its own write queue and can restore stale data after Clear All. Until resolved, close other Page Push panels/windows before clearing and keep them closed until it completes; already-dispatched Facebook actions may still finish.
+- [ ] Live-test the personal AI review-first workflow with a real local Ollama model and a test Business Page. Fixture tests do not verify the current Facebook interface or actual model output. The personal workflow covers one Facebook screen per review and approval.
+- [ ] Resolve ambiguous multi-editor Save handling for the legacy manual workflow. The personal workflow blocks ambiguous Save plans; the legacy workflow warns but does not block them. Open only one editor at a time.
+- [ ] Update the unpublished companion website's privacy page before publishing it with the personal AI/document workflow; review its disclosure and publisher contact.
 
 ## Live Facebook verification
 

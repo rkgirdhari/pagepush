@@ -1,12 +1,13 @@
 # Page Push Privacy Policy
 
-_Version 1.0.0. Last updated: 2026-11-25._
+_Version 1.0.0. Last updated: 2026-12-01._
 
 Page Push ("the extension") is a manual-assist browser extension. It helps a person fill in the
 setup and settings forms of a Facebook Business Page that they already administer and have open in
-their own browser. Draft writes values into Facebook's form before approval. Page Push clicks a
-final Save, Post, or Create a Page control only after the person reviews and approves the plan;
-Facebook's own handling of form data is outside the extension's control.
+their own browser. In the manual workflow, Draft writes values into Facebook's form before final
+approval. The personal AI workflow instead previews the plan before applying it on approval. In
+either workflow Page Push attempts a final Save, Post, or Create a Page only after the person
+reviews and approves the plan; Facebook's handling of form data is outside the extension's control.
 
 Page Push has no server. The developer receives no data from it.
 
@@ -26,6 +27,16 @@ account or other devices. Copies exported by you and data handled by Facebook or
 | Archived prior-pack progress and receipt entries, with the Page name and tier when known | Keeps earlier records separate when a pack is replaced; older records may have unknown or mixed ownership |
 | The name of the local Ollama model you chose, if you use Ollama | Remembers your choice |
 
+Optional business notes or imported document text remain in the open side panel and are not saved as
+a separate notes record. Extracted values and AI-generated copy can become part of the locally saved
+pack, snapshots, and plan. Page Push does not delete the original document.
+
+This personal build also includes prepared Hammurabi Coding Company LLC profile text, its public
+website and public contact email in the extension's bundled files. The LinkedIn and YouTube drafts
+are for manual copying; the extension does not interact with those websites. A Copy button places
+its selected text on the system clipboard. Loading the Facebook draft saves the previous pack in
+Version History and adds prepared values only to empty fields; it does not write to Facebook.
+
 ## What the extension never does
 
 - It does not read or fill Facebook sign-in fields, two-factor codes, session cookies, or access tokens.
@@ -37,7 +48,8 @@ account or other devices. Copies exported by you and data handled by Facebook or
   fail those checks. These checks do not independently verify ownership or authorization; confirm
   you are on the intended Page you manage before drafting and approving.
 - It does not click Facebook's final Save, Post, or Create a Page controls without your click on
-  **Approve & Commit** for that plan. One click approves one commit; it cannot be replayed.
+  **Approve & Commit** or **Approve & apply this screen** for that plan. One click approves the
+  listed actions for one plan; it cannot be replayed.
 - It does not run on a schedule or in the background, and it does not imitate human typing,
   randomize its timing, or hide that a tool is filling the form.
 - It does not upload images. You attach profile pictures and cover photos yourself.
@@ -60,12 +72,17 @@ process them at that point. When you click **Approve & Commit**, Page Push attem
 Save, Post, or Create a Page action. Confirm the outcome on Facebook, which handles data under its
 own [Privacy Policy](https://www.facebook.com/privacy/policy/).
 
+In the personal workflow, **Generate with AI & prepare review** does not write to Facebook. After
+you review and click **Approve & apply this screen**, Page Push enters the planned values, checks
+them and attempts the listed final actions; Facebook may process the entered data at that point.
+The approval applies only to the currently planned screen.
+
 ## Optional local Ollama
 
 If you run [Ollama](https://ollama.com) on your computer, the side panel can draft the Page bio and
-launch post with a model there (by default `qwen3`). It does so only when you click **Check / Load
-Model** or **Draft Copy with Ollama**, and only over `http://localhost:11434` (or `127.0.0.1`) on
-your own machine:
+launch post with a model there (by default `qwen3`). Requests are made only when you click **Check /
+Load Model**, **Draft Copy with Ollama**, or **Generate with AI & prepare review**, and only over
+`http://localhost:11434` (or `127.0.0.1`) on your own machine:
 
 - **Check / Load Model** asks Ollama for its version and installed models, asks Ollama to download
   the chosen model if it is missing (Ollama fetches it from its own model library), and loads it.
@@ -79,6 +96,14 @@ The drafted copy goes into your pack for you to read and edit. After you plan th
 can write it into Facebook's form before final approval, and Facebook may process it at that point.
 **Approve & Commit** attempts the final action; confirm the outcome on Facebook. With Ollama stopped
 or not installed, **Draft from facts (offline)** builds copy from your pack without a model or network.
+
+The personal AI assistant also sends the beginning of optional business notes or locally imported
+document text (up to 8,000 characters), along with extracted facts, to the local Ollama model. It
+then sends selected pack facts for copy generation. Documents are read locally and are not uploaded
+by Page Push. Notes can contain contact details or other sensitive information. A best-effort
+credential check cannot catch every secret; do not provide passwords, tokens or other credentials.
+Only installed local models are used by the personal Generate button; the separate Check / Load
+Model control may ask Ollama to download the selected model.
 
 ## Sprint receipts
 
@@ -124,6 +149,7 @@ A Facebook action already dispatched may still finish; check Facebook directly. 
 extension also removes its storage. Downloaded receipt and pack JSON files are ordinary files on your
 computer; delete them separately. Models downloaded with Ollama are managed by Ollama
 (`ollama rm <model>`). Clearing local extension data does not erase data already handled by Facebook.
+Clear All does not remove the bundled company drafts, source/build files, or system clipboard.
 
 ## Children
 

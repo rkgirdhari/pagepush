@@ -16,6 +16,8 @@ import {
 } from "./bind.ts";
 import { labelKey } from "./util.ts";
 import { DEFAULT_SETTLE_MS, settle, settleFind } from "./settle.ts";
+import { dayIsOpen, display12, isOn, minutesOf, recognizeHourRows, rowSlot, timeShown, toggleMeansClosed, type HourRow } from "./hours.ts";
+import type { Weekday } from "./shims/facebook.ts";
 
 /** How long each write step may wait for the page to settle. */
 interface Ctx {
@@ -52,6 +54,8 @@ export async function writeAction(doc: Document, action: Action, settleMs = DEFA
       return writeButton(ctx, action);
     case "choice":
       return writeChoice(ctx, action);
+    case "hours":
+      return writeHours(ctx, action);
     case "invites":
       return writeInvites(ctx, action);
     case "pricing":
@@ -87,6 +91,8 @@ export function matchesAction(doc: Document, action: Action): boolean {
       return selectMatches(doc, action);
     case "choice":
       return choiceMatches(doc, action);
+    case "hours":
+      return hoursMatch(doc, action);
     case "pricing":
       return pricingMatches(doc, action);
     case "features":
@@ -221,6 +227,72 @@ function choiceMatches(doc: Document, action: Action): boolean {
   if (!group || typeof action.value !== "string") return false;
   const selected = radiosIn(group).filter((radio) => radioChecked(radio));
   return selected.length === 1 && radioIs(selected[0]!, action.value);
+}
+
+// ---------- business hours ----------
+
+function hourDays(action: Action): Record<string, string> {
+  return ((action.value as { days?: Record<string, string> } | null)?.days) ?? {};
+}
+
+function hourRow(doc: Document, action: Action, day: string): HourRow | undefined {
+  return recognizeHourRows(scope(doc, action)).get(day as Weekday);
+}
+
+function hoursMatch(doc: Document, action: Action): boolean {
+  return Object.entries(hourDays(action)).every(([day, slot]) => {
+    const row = hourRow(doc, action, day);
+    return row != null && rowSlot(row) === slot;
+  });
+}
+
+/**
+ * Stages each day: switches the day open or closed with a real click, waits for the time controls
+ * to appear, then sets opening and closing times (time input, select, or typeahead). Save is never
+ * clicked here; it is a commit action that waits for Approve & Commit.
+ */
+async function writeHours(ctx: Ctx, action: Action): Promise<boolean> {
+  for (const [day, slot] of Object.entries(hourDays(action))) {
+    let row = hourRow(ctx.doc, action, day);
+    if (!row) return false;
+    const wantOpen = slot !== "Closed";
+    if (row.toggle && dayIsOpen(row) !== wantOpen) {
+      activate(ctx, row.toggle);
+      const toggle = row.toggle;
+      const flipped = await until(ctx, () => (toggleMeansClosed(toggle) ? !isOn(toggle) : isOn(toggle)) === wantOpen);
+      if (!flipped) return false;
+    }
+    if (!wantOpen) continue;
+    row = await settleFind(ctx.doc, () => {
+      const found = hourRow(ctx.doc, action, day);
+      return found && found.times.length === 2 ? found : undefined;
+    }, { timeoutMs: ctx.settleMs });
+    if (!row) return false;
+    const [open, close] = slot.split("-") as [string, string];
+    if (!(await setTime(ctx, row.times[0]!, open)) || !(await setTime(ctx, row.times[1]!, close))) return false;
+  }
+  return until(ctx, () => hoursMatch(ctx.doc, action));
+}
+
+async function setTime(ctx: Ctx, el: Element, value: string): Promise<boolean> {
+  const want = minutesOf(value);
+  if (want == null) return false;
+  if (timeShown(el) === want) return true;
+  const type = (el.getAttribute("type") ?? "").toLowerCase();
+  if (type === "time") {
+    setValue(ctx, el, value);
+  } else if (el.tagName === "SELECT") {
+    const option = Array.from(el.querySelectorAll("option")).find((candidate) =>
+      minutesOf(candidate.getAttribute("value") ?? "") === want || minutesOf((candidate.textContent ?? "").trim()) === want);
+    if (!option) return false;
+    setValue(ctx, el, option.getAttribute("value") ?? (option.textContent ?? "").trim());
+  } else {
+    // A typeahead: type the time as the menu lists it, then pick the matching option if one shows.
+    setValue(ctx, el, display12(value));
+    const option = await settleFind(ctx.doc, () => optionsOf(el).find((candidate) => minutesOf((candidate.textContent ?? "").trim()) === want), { timeoutMs: Math.min(ctx.settleMs, 1200) });
+    if (option) activate(ctx, option);
+  }
+  return until(ctx, () => timeShown(el) === want);
 }
 
 function radioIs(radio: Element, value: string): boolean {

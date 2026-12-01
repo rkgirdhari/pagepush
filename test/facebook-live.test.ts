@@ -93,8 +93,8 @@ test("the About editors draft bio, categories, link, phone, email, address, and 
   assert.equal(clicks["fb-save"], 1);
 });
 
-test("a bio over the live editor's 255-character cap is a plan error", () => {
-  const long: FacebookPack = { ...structuredClone(pack), tier: "standard", page: { ...pack.page, bio: "x".repeat(256) } };
+test("a bio over Facebook's 101-character cap is a plan error even where the textarea allows 255", () => {
+  const long: FacebookPack = { ...structuredClone(pack), tier: "standard", page: { ...pack.page, bio: "x".repeat(102) } };
   const plan = planFacebook(fixture("page-about"), long, PROFILE_URL);
   assert.ok(plan.errors.some((item) => item.fieldId === "bio" && item.code === "max-length"));
 });

@@ -67,10 +67,12 @@ export function offlineFacebookCopy(pack: FacebookPack): { bio?: string; launchP
   if (!bio && name) {
     const what = categories.length ? `: ${joinList(categories)}` : "";
     const where = city ? ` in ${city}` : "";
-    bio = `${name}${what}${where}.${website ? ` ${website}` : ""}`;
+    bio = `${name}${what}${where}.`;
+    // The link goes in only whole: a clipped URL is worse than none.
+    if (website && charLength(`${bio} ${website}`) <= bioLimit()) bio = `${bio} ${website}`;
   }
   const out: { bio?: string; launchPost?: string } = {};
-  if (bio) out.bio = clipWords(bio, bioLimit());
+  if (bio) out.bio = fitBio(bio, bioLimit());
 
   if (pack.tier === "launch") {
     let post = pack.launchPost?.text?.trim();
@@ -135,7 +137,8 @@ export async function draftFacebookCopy(pack: FacebookPack, runner?: CopyRunner)
   let fromFacts = 0;
   for (const field of fields) {
     const key = field.id as "bio" | "launchPost";
-    const candidate = parsed?.[key];
+    const raw = parsed?.[key];
+    const candidate = key === "bio" && typeof raw === "string" ? fitBio(raw) : raw;
     const accepted = candidate === undefined ? null : acceptField("facebook", facts, field, normalizeParagraphs(candidate));
     if (accepted?.ok && typeof accepted.value === "string") {
       out[key] = key === "launchPost" ? restoreParagraphs(candidate as string, accepted.value) : accepted.value;
@@ -168,7 +171,7 @@ function systemPrompt(): string {
 
 function userPrompt(facts: string, fields: CopyField[]): string {
   const lines = fields.map((field) => field.id === "bio"
-    ? `- bio: one string, ${field.minLength} to ${field.maxLength} characters, for the Page's Intro`
+    ? `- bio: one string, ${field.minLength} to ${field.maxLength} characters (Facebook's hard limit), one or two short sentences for the Page's Intro; summarise the facts in your own words, no phone numbers, emails, or addresses`
     : `- launchPost: one string, ${field.minLength} to ${field.maxLength} characters, the Page's first post; short paragraphs separated by a blank line`);
   return `Facts (the only source of names, places, and links):\n${facts}\n\nReturn a JSON object with these keys:\n${lines.join("\n")}`;
 }
@@ -181,6 +184,29 @@ function normalizeParagraphs(candidate: unknown): unknown {
 function restoreParagraphs(original: string, accepted: string): string {
   const paragraphs = original.split(/\n\s*\n/).map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n\n");
   return charLength(paragraphs) <= LAUNCH_POST_DRAFT_MAX && paragraphs.replace(/\s+/g, " ") === accepted ? paragraphs : accepted;
+}
+
+const DANGLING = /[\s,;:–—-]+(and|or|with|for|the|a|an|to|of|in|at|by|&)?[\s,;:–—-]*$/i;
+
+/**
+ * Fits a bio to Facebook's cap without cutting a word: whole sentences first, then whole words,
+ * and never a trailing "and", comma, or dash. Thinking traces are already gone (stripThinking).
+ */
+export function fitBio(value: string, max = bioLimit()): string {
+  const flat = value.replace(/\s+/g, " ").trim().replace(/^["“]|["”]$/g, "").trim();
+  if (charLength(flat) <= max) return flat;
+  // A sentence ends at . ! ? followed by a space, so a URL's dots never split it.
+  const sentences = flat.split(/(?<=[.!?])\s+/);
+  let kept = "";
+  for (const sentence of sentences) {
+    const next = `${kept} ${sentence.trim()}`.trim();
+    if (charLength(next) > max) break;
+    kept = next;
+  }
+  if (kept) return kept;
+  let clipped = clipWords(flat, max);
+  for (let guard = 0; guard < 3 && DANGLING.test(clipped); guard += 1) clipped = clipped.replace(DANGLING, "");
+  return clipped.trim();
 }
 
 function joinList(items: string[]): string {

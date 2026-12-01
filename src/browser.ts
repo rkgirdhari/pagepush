@@ -12,6 +12,8 @@ export {
   assessFacebook,
   facebookContext,
   facebookTiers,
+  pageNameKey,
+  samePageName,
   planFacebook,
   prepareFacebookPack,
   tierOffer,

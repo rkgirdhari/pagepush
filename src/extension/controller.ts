@@ -18,6 +18,9 @@ import {
 import { planInstanceId } from "../plan.ts";
 import type { ContentEvent, ContentReply, PanelRequest } from "./messages.ts";
 
+const FIELD_SETTLE_MS = 250;
+const EDITABLE = "input, textarea, select, [contenteditable='true'], [role='textbox']";
+
 export interface ControllerDeps {
   document: Document;
   location: { href: string };
@@ -69,25 +72,45 @@ export function createController(deps: ControllerDeps): Controller {
   const Observer = view?.MutationObserver ?? (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
   let observer: MutationObserver | null = null;
   let dialogs = dialogCount();
+  let fields = fieldCount();
+  let fieldTimer: ReturnType<typeof setTimeout> | null = null;
   if ((deps.watchDialogs ?? true) && typeof Observer === "function") {
     observer = new Observer(() => {
       const count = dialogCount();
       if (deps.location.href !== lastUrl) {
         lastUrl = deps.location.href;
         dialogs = count;
+        fields = fieldCount();
         deps.notify({ type: "pagepush:view-changed", url: lastUrl, reason: "navigated" });
         return;
       }
       if (count !== dialogs) {
         dialogs = count;
+        fields = fieldCount();
         deps.notify({ type: "pagepush:view-changed", url: lastUrl, reason: "dialog" });
+        return;
       }
+      // An inline editor opening (About > Intro, Contact, Location & Hours) adds form controls
+      // without a dialog or a URL change. Report it once the page has stopped changing.
+      if (fieldTimer) clearTimeout(fieldTimer);
+      fieldTimer = setTimeout(() => {
+        fieldTimer = null;
+        if (disposed) return;
+        const now = fieldCount();
+        if (now === fields) return;
+        fields = now;
+        deps.notify({ type: "pagepush:view-changed", url: deps.location.href, reason: "fields" });
+      }, FIELD_SETTLE_MS);
     });
     observer.observe(doc.documentElement, { childList: true, subtree: true });
   }
 
   function dialogCount(): number {
     return doc.querySelectorAll("[role='dialog']").length;
+  }
+
+  function fieldCount(): number {
+    return doc.querySelectorAll(EDITABLE).length;
   }
 
   function state(): { plan?: FillPlan; drafted?: boolean; drift?: string[] } {
@@ -203,6 +226,7 @@ export function createController(deps: ControllerDeps): Controller {
       active = null;
       doc.removeEventListener("input", onEdit, true);
       doc.removeEventListener("change", onEdit, true);
+      if (fieldTimer) clearTimeout(fieldTimer);
       observer?.disconnect();
     },
   };

@@ -46,8 +46,8 @@ interface Harness {
   banner(): string;
 }
 
-async function harness(options: { pageView?: "page" | "profile"; fetch?: (url: string, init?: { method?: string; body?: string }) => Promise<unknown> } = {}): Promise<Harness> {
-  const page = facebookDoc({ view: options.pageView ?? "page" });
+async function harness(options: { pageView?: "page" | "profile"; captcha?: boolean; fetch?: (url: string, init?: { method?: string; body?: string }) => Promise<unknown> } = {}): Promise<Harness> {
+  const page = facebookDoc({ view: options.pageView ?? "page", captcha: options.captcha });
   const controller = createController({ document: page, location: { href: PAGE_URL }, notify: () => undefined, watchDialogs: false });
   const window = new Window({ url: "chrome-extension://pagepush/sidepanel.html" });
   const html = readFileSync("src/extension/sidepanel.html", "utf8");
@@ -368,4 +368,192 @@ test("Check / Load Model then Draft Copy with Ollama fills the pack, and a plan 
   assert.equal(disabled(h, "draft"), true, "the earlier plan no longer matches the pack");
   assert.equal(disabled(h, "commit"), true);
   assert.ok(Array.from(h.panel.querySelectorAll("#reasons li")).some((li) => /pack changed after planning/i.test(li.textContent ?? "")));
+});
+
+
+function personalOllama(post = "Welcome to Northline Studio. Follow our page for retainer-hour tracking updates.") {
+  const calls: string[] = [];
+  const fetch = async (url: string) => {
+    const path = new URL(url).pathname;
+    calls.push(path);
+    let json: unknown;
+    if (path === "/api/version") json = { version: "0.12.0" };
+    else if (path === "/api/tags") json = { models: [{ name: "qwen3:latest" }] };
+    else if (path === "/api/chat" && calls.filter((item) => item === path).length === 1) json = { message: { content: JSON.stringify({ categories: ["Software Company"] }) } };
+    else if (path === "/api/chat") json = { message: { content: JSON.stringify({
+      bio: "Northline Studio tracks retainer hours for small agencies.",
+      launchPost: post,
+    }) } };
+    else throw new Error(`Unexpected ${path}`);
+    return { ok: true, status: 200, json: async () => json, text: async () => JSON.stringify(json), body: null };
+  };
+  return { fetch, calls };
+}
+
+async function preparePersonalTest(post?: string) {
+  const stub = personalOllama(post);
+  const h = await harness({ fetch: stub.fetch });
+  const clicks = countClicks(h.page, ["fb-save", "fb-cta-save", "fb-post"]);
+  h.type("page-name", "Northline Studio");
+  h.type("media-profile", "optional");
+  h.type("media-cover", "optional");
+  h.type("personal-facts", "Business name: Northline Studio\nCategory: Software Company\nAbout: Northline Studio tracks retainer hours for small agencies.");
+  await h.click("personal-prepare");
+  return { h, stub, clicks };
+}
+
+test("personal AI previews the exact output before any Facebook write and one approval applies it once", async () => {
+  const { h, stub, clicks } = await preparePersonalTest();
+  assert.equal(h.panel.getElementById("personal-review")!.hidden, false, h.panel.getElementById("personal-status")!.textContent ?? "");
+  assert.match(h.panel.getElementById("personal-copy")!.textContent ?? "", /Northline Studio tracks retainer hours/);
+  assert.match(h.panel.getElementById("personal-actions")!.textContent ?? "", /On approval.*Post/);
+  assert.equal(h.page.getElementById("fb-composer")!.textContent, "", "preparing the review must not write to Facebook");
+  assert.deepEqual(clicks, { "fb-save": 0, "fb-cta-save": 0, "fb-post": 0 });
+  assert.equal(disabled(h, "personal-approve"), false, h.panel.getElementById("personal-reasons")!.textContent ?? "");
+  await h.click("personal-approve");
+  assert.match(h.page.getElementById("fb-composer")!.textContent ?? "", /Welcome to Northline Studio/);
+  assert.equal(clicks["fb-post"], 1);
+  assert.equal(disabled(h, "personal-approve"), true);
+  await h.click("personal-approve");
+  assert.equal(clicks["fb-post"], 1, "the approval is not replayed");
+  assert.equal(stub.calls.filter((path) => path === "/api/chat").length, 2);
+});
+
+test("changing source facts or the generated pack invalidates personal approval", async () => {
+  const first = await preparePersonalTest();
+  assert.equal(disabled(first.h, "personal-approve"), false);
+  first.h.type("personal-facts", "Different notes");
+  assert.equal(first.h.panel.getElementById("personal-review")!.hidden, true);
+  const second = await preparePersonalTest();
+  assert.equal(disabled(second.h, "personal-approve"), false);
+  second.h.type("bio", "Changed after the review was prepared.");
+  assert.equal(disabled(second.h, "personal-approve"), true);
+  assert.match(second.h.panel.getElementById("personal-reasons")!.textContent ?? "", /pack changed/i);
+});
+
+
+test("a personal AI response arriving after a pack edit is discarded and sends no second model request", async () => {
+  let finish: ((value: unknown) => void) | undefined;
+  let chats = 0;
+  const reply = (json: unknown) => ({ ok: true, status: 200, json: async () => json, text: async () => JSON.stringify(json), body: null });
+  const fetch = async (url: string): Promise<unknown> => {
+    const path = new URL(url).pathname;
+    if (path === "/api/version") return reply({ version: "0.12.0" });
+    if (path === "/api/tags") return reply({ models: [{ name: "qwen3:latest" }] });
+    chats += 1;
+    return new Promise((resolve) => { finish = resolve; });
+  };
+  const h = await harness({ fetch });
+  h.type("page-name", "Northline Studio");
+  await h.click("personal-prepare");
+  assert.ok(finish, "the first model call is waiting");
+  h.type("bio", "My change while AI was running.");
+  finish!(reply({ message: { content: JSON.stringify({ categories: ["Software Company"] }) } }));
+  await h.tick(12);
+  assert.equal(chats, 1);
+  assert.equal((h.panel.getElementById("bio") as HTMLTextAreaElement).value, "My change while AI was running.");
+  assert.equal(h.panel.getElementById("personal-review")!.hidden, true);
+  assert.match(h.panel.getElementById("personal-status")!.textContent ?? "", /discarded/i);
+});
+
+test("the personal approval does not bypass a Facebook captcha", async () => {
+  const stub = personalOllama();
+  const h = await harness({ fetch: stub.fetch, captcha: true });
+  const clicks = countClicks(h.page, ["fb-post"]);
+  h.type("page-name", "Northline Studio");
+  h.type("media-profile", "optional");
+  h.type("media-cover", "optional");
+  h.type("personal-facts", "Business name: Northline Studio\nCategory: Software Company\nAbout: Northline Studio tracks retainer hours for small agencies.");
+  await h.click("personal-prepare");
+  assert.equal(h.panel.getElementById("personal-review")!.hidden, false);
+  assert.equal(disabled(h, "personal-approve"), true);
+  assert.match(h.panel.getElementById("personal-reasons")!.textContent ?? "", /captcha/i);
+  await h.click("personal-approve");
+  assert.equal(clicks["fb-post"], 0);
+  assert.equal(h.page.getElementById("fb-composer")!.textContent, "");
+});
+
+
+test("personal review shows the complete planned post, not a clipped preview", async () => {
+  const post = `Welcome to Northline Studio. ${"Follow our page for retainer-hour tracking updates. ".repeat(7)}`.trim();
+  const { h } = await preparePersonalTest(post);
+  assert.equal(h.panel.getElementById("personal-review")!.hidden, false);
+  assert.ok((h.panel.getElementById("personal-actions")!.textContent ?? "").includes(post), "the full proposed Facebook post is visible");
+});
+
+
+test("another screen can be reviewed from the existing pack without regenerating content", async () => {
+  const { h, stub, clicks } = await preparePersonalTest();
+  const originalBio = (h.panel.getElementById("bio") as HTMLTextAreaElement).value;
+  await h.click("personal-replan");
+  assert.equal(stub.calls.filter((path) => path === "/api/chat").length, 2, "replanning does not call AI again");
+  assert.equal((h.panel.getElementById("bio") as HTMLTextAreaElement).value, originalBio);
+  assert.equal(h.panel.getElementById("personal-review")!.hidden, false);
+  assert.deepEqual(clicks, { "fb-save": 0, "fb-cta-save": 0, "fb-post": 0 });
+  assert.equal(h.page.getElementById("fb-composer")!.textContent, "");
+});
+
+
+test("personal generation prefers the installed 4B model when the configured model is absent", async () => {
+  const used: string[] = [];
+  let chats = 0;
+  const fetch = async (url: string, init?: { body?: string }) => {
+    const path = new URL(url).pathname;
+    let json: unknown;
+    if (path === "/api/version") json = { version: "0.12.0" };
+    else if (path === "/api/tags") json = { models: [{ name: "qwen3.5:latest" }, { name: "qwen3.5:4b-q4_K_M" }] };
+    else if (path === "/api/chat") {
+      used.push((JSON.parse(init?.body ?? "{}") as { model: string }).model);
+      chats += 1;
+      json = { message: { content: JSON.stringify(chats === 1 ? { categories: ["Software Company"] } : {
+        bio: "Northline Studio tracks retainer hours for small agencies.",
+        launchPost: "Welcome to Northline Studio. Follow our page for retainer-hour tracking updates.",
+      }) } };
+    } else throw new Error(`Unexpected ${path}`);
+    return { ok: true, status: 200, json: async () => json, text: async () => JSON.stringify(json), body: null };
+  };
+  const h = await harness({ fetch });
+  h.type("page-name", "Northline Studio");
+  h.type("personal-facts", "Business name: Northline Studio\nCategory: Software Company\nAbout: Northline Studio tracks retainer hours for small agencies.");
+  await h.click("personal-prepare");
+  assert.deepEqual(used, ["qwen3.5:4b-q4_K_M", "qwen3.5:4b-q4_K_M"]);
+});
+
+
+test("company content is reviewable for all three platforms and Facebook loading saves a version first", async () => {
+  const h = await harness();
+  h.type("page-name", "Hammurabi Coding Company LLC");
+  h.type("bio", "My existing company bio.");
+  const pageWebsite = h.page.getElementById("fb-website") as HTMLInputElement;
+  const websiteBefore = pageWebsite.value;
+  assert.equal(h.panel.querySelectorAll("[data-company-platform]").length, 3);
+  assert.match(h.panel.querySelector("[data-company-platform='linkedin']")!.textContent!, /Company Page.*CRUCIBLE/s);
+  assert.match(h.panel.querySelector("[data-company-platform='youtube']")!.textContent!, /not checked or reserved/);
+  const copy = h.panel.querySelector("[data-company-copy='youtube-description']") as HTMLButtonElement;
+  copy.click();
+  await h.tick();
+  assert.match(h.clipboard[0]!, /Welcome to Hammurabi Coding Company LLC/);
+
+  await h.click("company-load-facebook");
+  assert.equal((h.panel.getElementById("bio") as HTMLTextAreaElement).value, "My existing company bio.");
+  assert.equal((h.panel.getElementById("website") as HTMLInputElement).value, "https://hammurabi.click/");
+  assert.match((h.panel.getElementById("launch-post") as HTMLTextAreaElement).value, /Welcome to Hammurabi/);
+  assert.match(h.panel.getElementById("version-status")!.textContent!, /1 saved version/);
+  assert.match(h.panel.getElementById("company-status")!.textContent!, /prior pack was saved/);
+  assert.equal(pageWebsite.value, websiteBefore, "loading prepared content must not write to Facebook");
+
+  (h.panel.querySelector("#version-list button") as HTMLButtonElement).click();
+  await h.tick();
+  assert.equal((h.panel.getElementById("bio") as HTMLTextAreaElement).value, "My existing company bio.");
+  assert.equal((h.panel.getElementById("website") as HTMLInputElement).value, "", "restoring undoes the prepared content");
+});
+
+test("company content never mixes into another client's pack", async () => {
+  const h = await harness();
+  fillLaunchPack(h);
+  await h.click("company-load-facebook");
+  assert.match(h.panel.getElementById("company-status")!.textContent!, /different Page/);
+  assert.equal((h.panel.getElementById("page-name") as HTMLInputElement).value, "Northline Studio");
+  assert.equal((h.panel.getElementById("website") as HTMLInputElement).value, "https://northline.example");
+  assert.match(h.panel.getElementById("version-status")!.textContent!, /No versions saved/);
 });

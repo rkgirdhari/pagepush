@@ -27,7 +27,10 @@ export interface FacebookPack {
   };
   hours?: {
     mode: string;
-    /** Opening times per day, for the person to set by hand. Not written by the shim in v1. */
+    /**
+     * Opening times per day: "09:00-17:00", "9am-5pm", or "Closed". Staged into the hours editor
+     * when Page Push recognises it; otherwise listed for the person to set by hand.
+     */
     schedule?: Partial<Record<Weekday, string>>;
   };
   cta?: { type: string; url?: string };
@@ -149,7 +152,7 @@ export function planFacebook(doc: Document, pack: FacebookPack, pageUrl: string)
   const offer = tierOffer(prepared.pack.tier) ?? undefined;
   const phoneIssues = fitPhoneToPicker(doc, prepared.pack);
   return buildPlan({
-    schema: schemaFor(prepared.pack),
+    schema: schemaFor(prepared.pack, doc),
     document: doc,
     pack: prepared.pack as unknown as Record<string, unknown>,
     pageUrl,
@@ -166,14 +169,51 @@ function composerPrompt(pageName: string): string {
   return `What's on your mind, ${pageName}?`;
 }
 
-/** The schema with the labels that depend on the pack, such as the Page-named composer prompt. */
-function schemaFor(pack: FacebookPack): PlatformSchema {
+/**
+ * Page names as people type them differ from Facebook's in ways that do not change the Page:
+ * case, spacing, curly vs straight apostrophes, and commas or periods ("Northline Studio, LLC"
+ * vs "Northline Studio LLC."). Everything else must match.
+ */
+export function pageNameKey(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/[‘’ʼ`´]/g, "'")
+    .replace(/[“”]/g, "\"")
+    .toLowerCase()
+    .replace(/[.,]/g, "")
+    .replace(/[\s;:!?]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function samePageName(a: string, b: string): boolean {
+  const left = pageNameKey(a);
+  return left !== "" && left === pageNameKey(b);
+}
+
+/** The Page name inside a "What's on your mind, <Page>?" prompt, or null. */
+function nameInPrompt(label: string): string | null {
+  const match = /^what['’]s on your mind,\s*(.+?)\s*\?*\s*$/i.exec(label.trim());
+  return match ? match[1]! : null;
+}
+
+/**
+ * The schema with the labels that depend on the pack. The composer is labelled by the Page's own
+ * prompt; when the page shows the name with different punctuation, its exact prompt is used.
+ */
+function schemaFor(pack: FacebookPack, doc?: Document): PlatformSchema {
   const name = pack.page?.name?.trim();
   if (!name) return facebookSchema;
+  const live = doc
+    ? Array.from(doc.querySelectorAll("[role='textbox'][aria-label]"))
+      .map((box) => box.getAttribute("aria-label") ?? "")
+      .find((label) => { const shown = nameInPrompt(label); return shown != null && samePageName(shown, name); })
+    : undefined;
+  const prompts = [...new Set([live, composerPrompt(name)].filter((label): label is string => Boolean(label)))];
   return {
     ...facebookSchema,
     fields: facebookSchema.fields.map((field) =>
-      field.id === "launchPost" ? { ...field, labels: [composerPrompt(name), ...field.labels] } : field,
+      field.id === "launchPost" ? { ...field, labels: [...prompts, ...field.labels] } : field,
     ),
   };
 }
@@ -223,16 +263,22 @@ function guardFacebook(page: Page, pack: FacebookPack, pageUrl: string): PlanIss
   if (context === "create") return [];
   const doc = page.document;
   const rawName = (pack.page?.name ?? "").trim();
-  const name = labelKey(rawName);
   // Verified 2026-11-25: the Page view shows the name as an h2 under "Manage Page"; the Business
   // Dashboard only greets "Hi <Page>"; /post/create has no headings and names the Page only in the
-  // composer prompt, which Facebook shows when you post as that Page.
-  const headingNames = new Set([name, labelKey(`Hi ${rawName}`)]);
+  // composer prompt, which Facebook shows when you post as that Page. Names compare with
+  // pageNameKey, so "Northline Studio, LLC" matches "Northline Studio, LLC.".
   const headings = Array.from(doc.querySelectorAll("h1, h2, [role='heading']"));
-  const prompt = labelKey(composerPrompt(rawName));
-  const named = name !== "" && (
-    headings.some((heading) => headingNames.has(labelKey(heading.textContent ?? "")))
-    || Array.from(doc.querySelectorAll("[role='textbox'][aria-label]")).some((box) => labelKey(box.getAttribute("aria-label") ?? "") === prompt)
+  const headingNames = (text: string): boolean => {
+    const trimmed = text.replace(/\s+/g, " ").trim();
+    const greeting = /^hi\s+(.+)$/i.exec(trimmed)?.[1];
+    return samePageName(trimmed, rawName) || (greeting != null && samePageName(greeting, rawName));
+  };
+  const named = rawName !== "" && (
+    headings.some((heading) => headingNames(heading.textContent ?? ""))
+    || Array.from(doc.querySelectorAll("[role='textbox'][aria-label]")).some((box) => {
+      const shown = nameInPrompt(box.getAttribute("aria-label") ?? "");
+      return shown != null && samePageName(shown, rawName);
+    })
   );
   if (!named) {
     return [issue(
@@ -262,6 +308,34 @@ function guardFacebook(page: Page, pack: FacebookPack, pageUrl: string): PlanIss
 }
 
 function facebookAfter(draft: PlanDraft, pack: FacebookPack): void {
+  // Several open About editors can each have a Save button. Prefer the one in the editor that
+  // contains the planned fields; otherwise the last generic Save can target an unrelated editor.
+  const saveAction = draft.actions.find((action) => action.id === "saveChanges");
+  const saveField = facebookSchema.fields.find((field) => field.id === "saveChanges");
+  if (saveAction && saveField) {
+    const saves = draft.page.controls.filter((control) => isButtonControl(control)
+      && labelMatches(control, saveField.labels, "exact")
+      && !draft.fences.some((fence) => fence.contains(control.element)));
+    if (saves.length > 1) {
+      const relevant = saves.filter((control) => {
+        const scope = control.element.closest("section, [data-step], [role='dialog'], fieldset");
+        return scope && draft.actions.some((action) => action.phase === "draft"
+          && scope.contains(draft.page.document.getElementById(action.controlId)));
+      });
+      if (relevant.length === 1) {
+        const control = relevant[0]!;
+        const scope = control.element.closest("section, [data-step], [role='dialog'], fieldset");
+        const heading = scope?.querySelector("h1, h2, h3, [role='heading']");
+        const section = heading ? visibleText(heading).slice(0, 80) : "edited section";
+        saveAction.controlId = control.id;
+        saveAction.label = `Save (${section || "edited section"})`;
+        saveAction.preview = `Confirm: ${saveAction.label}`;
+      } else {
+        draft.warnings.push(issue("warning", "saveChanges", "ambiguous-save", "Multiple Facebook editors have Save buttons. Open one editor at a time so the intended Save is unambiguous."));
+      }
+    }
+  }
+
   for (const id of ["profilePicture", "coverPhoto"] as const) {
     if (pack.media?.[id] !== "required") continue;
     const field = facebookSchema.fields.find((item) => item.id === id)!;
@@ -285,9 +359,11 @@ function facebookAfter(draft: PlanDraft, pack: FacebookPack): void {
     draft.notes.push(`City/Town: pick "${String(city.value)}" from Facebook's suggestions yourself`);
   }
 
+  // The copy-paste hours note is the fallback when the per-day times could not be staged here.
   const hoursPlanned = draft.actions.some((action) => action.id === "hoursMode");
+  const scheduleStaged = draft.actions.some((action) => action.id === "hoursSchedule");
   const schedule = pack.hours?.schedule;
-  if (hoursPlanned && schedule && labelKey(pack.hours!.mode) === labelKey("Open on selected hours")) {
+  if (hoursPlanned && !scheduleStaged && schedule && labelKey(pack.hours!.mode) === labelKey("Open on selected hours")) {
     const days = WEEK.filter((day) => schedule[day]?.trim()).map((day) => `${day.slice(0, 3)} ${schedule[day]!.trim()}`);
     if (days.length) draft.notes.push(`Opening times: set by hand (${days.join(", ")})`);
   }

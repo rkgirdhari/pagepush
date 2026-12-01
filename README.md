@@ -1,10 +1,27 @@
 # Page Push
 
-The browser extension in `dist/` assists with Facebook Business Page setup. It drafts into the
-open page before approval; a person reviews the result and explicitly approves each attempted final
-save, creation, or post. Facebook may process draft values earlier and outcomes must be checked there.
+The browser extension in `dist/` assists with Facebook Business Page setup. In the manual workflow
+it drafts into the open page before final approval; the personal AI workflow previews its plan before
+applying it after approval. A person explicitly approves each planned screen's final actions.
+Facebook may process values when entered and outcomes must be checked there.
 Its setup-sprint tiers are Essentials ($5), Standard Business ($15), and Full Launch + Post ($50).
 Facebook behavior has fixture coverage, but the end-to-end live Chrome release check is still open.
+
+## Personal AI assistant
+
+The side panel also has a personal workflow for Hammurabi Coding Company LLC and R.K.Girdhari.
+An installed local Ollama model prepares a bio, launch post and available Page details. It shows the
+content and the actions for the current Facebook screen before writing anything through this workflow;
+one **Approve & apply this screen** click then applies the reviewed draft, verifies it and attempts the
+listed final action. Other Facebook screens require their own review and approval. AI output and
+extracted facts must be checked by the person; Facebook success remains unverified. Optional local
+business documents can improve the draft. Setup, privacy and limitations are in
+[PERSONAL_PAGE_PUSH.md](PERSONAL_PAGE_PUSH.md).
+
+The personal build also includes [prepared company content](HAMMURABI_SOCIAL_CONTENT.md) for a
+Facebook Business Page, LinkedIn Company Page and YouTube Channel. The Facebook draft can be loaded
+into empty pack fields with a version backup; LinkedIn and YouTube are manual copy-and-paste only.
+The built-in content is not removed by Clear All Local Data.
 
 The repository also contains Devpost and AppSumo submission-layer libraries and tests. They are
 not wired into the shipped browser extension. Their example offers are a **Hackathon Submission

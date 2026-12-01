@@ -1,0 +1,27 @@
+{
+  "facebook": {
+    "name": "Hammurabi Coding Company LLC",
+    "categorySuggestion": "Software Company",
+    "bio": "Local-first software ideas, thoughtful review, and human-led decisions.",
+    "website": "https://hammurabi.click/",
+    "email": "hcc@hammurabicodingcompany.com",
+    "launchPost": "Welcome to Hammurabi Coding Company LLC.\n\nWe explore a local-first approach to software work: begin with a clear intent, review the choices that shape a project, and plan how its records are retained.\n\nFollow along as we share ideas about deliberate creation, review, and deployment. Explore our framework at https://hammurabi.click/."
+  },
+  "linkedin": {
+    "name": "Hammurabi Coding Company LLC",
+    "publicSlugSuggestion": "hammurabi-coding-company",
+    "tagline": "Local-first software work, guided by review and human decisions.",
+    "industrySuggestion": "Software Development",
+    "location": "Eau Claire, Wisconsin, USA",
+    "about": "Hammurabi Coding Company LLC, founded by R.K. Girdhari, presents a local-first framework for deliberate software work. We bring attention to the intent behind a project, the choices made during review, and the records a team plans to retain.\n\nOur framework uses three project-defined concepts: BURST for a concise statement of intent, CRUCIBLE for a sequence of review prompts, and VAULT for a recordkeeping approach. These are discussion and planning tools; technical controls and results depend on the implementation a team adopts.\n\nWe believe people should be able to understand the boundaries, dependencies, and deployment decisions behind the software they create.\n\nExplore the framework at https://hammurabi.click/ or contact hcc@hammurabicodingcompany.com.",
+    "website": "https://hammurabi.click/",
+    "openingPost": "What decisions should remain visible when a software project moves from an idea to an artifact?\n\nAt Hammurabi Coding Company LLC, we are exploring that question through a local-first framework for stating intent, reviewing choices, and planning the records a team keeps.\n\nFollow this Page for our work on deliberate software creation and review. Learn more: https://hammurabi.click/."
+  },
+  "youtube": {
+    "name": "Hammurabi Coding Company LLC",
+    "handleSuggestion": "@HammurabiCodingCompany",
+    "description": "Welcome to Hammurabi Coding Company LLC.\n\nThis channel is a place to explore local-first software ideas, deliberate creation, and the human decisions behind reviewing and deploying software. We discuss our project-defined framework for stating intent, considering review prompts, and planning the records a team retains.\n\nThe framework is a starting point for discussion, not an independent certification. Capabilities and controls depend on the implementation.\n\nLearn more: https://hammurabi.click/\nContact: hcc@hammurabicodingcompany.com",
+    "website": "https://hammurabi.click/",
+    "email": "hcc@hammurabicodingcompany.com"
+  }
+}

@@ -15,6 +15,7 @@ import {
 } from "./bind.ts";
 import { asStringList, effectiveMax, isBlank, validateField } from "./validate.ts";
 import { clip, getPath, issue, labelKey, sha256 } from "./util.ts";
+import { normalizeSlot, recognizeHourRows, WEEK } from "./hours.ts";
 
 export interface PlanDraft {
   schema: PlatformSchema;
@@ -106,6 +107,10 @@ function planField(draft: PlanDraft, field: FieldSchema): void {
   }
   if (field.control === "choice") {
     planChoice(draft, field);
+    return;
+  }
+  if (field.control === "hours") {
+    planHours(draft, field);
     return;
   }
   const control = findControl(draft, field);
@@ -205,6 +210,59 @@ function planInvites(draft: PlanDraft, field: FieldSchema, control: Control): vo
     label: field.labels[0] ?? "Teammates",
     controlId: control.id,
     value: { emails, addLabel: field.addLabel ?? "Invite" },
+  }));
+}
+
+/**
+ * Per-day opening times. Planned only when the pack asks for "Open on selected hours" and every
+ * configured day has a recognised row; otherwise nothing is staged and the copy-paste note stays.
+ */
+function planHours(draft: PlanDraft, field: FieldSchema): void {
+  const schedule = getPath(draft.pack, field.path);
+  const mode = getPath(draft.pack, "hours.mode");
+  if (!schedule || typeof schedule !== "object" || labelKey(String(mode ?? "")) !== labelKey("Open on selected hours")) return;
+  const wanted: Record<string, string> = {};
+  for (const day of WEEK) {
+    const raw = (schedule as Record<string, unknown>)[day];
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    const slot = normalizeSlot(raw);
+    if (!slot) {
+      draft.errors.push(issue("error", field.id, "hours-format", `${day[0]!.toUpperCase()}${day.slice(1)}: "${raw}" is not a time range like 9:00-17:00 or "Closed".`));
+      return;
+    }
+    wanted[day] = slot;
+  }
+  if (!Object.keys(wanted).length) return;
+  const rows = recognizeHourRows(draft.page.document, (el) => draft.fences.some((fence) => fence.contains(el)));
+  if (!rows.size) {
+    draft.deferred.push(field.id);
+    return;
+  }
+  const unrecognised = Object.keys(wanted).filter((day) => {
+    const row = rows.get(day as (typeof WEEK)[number]);
+    if (!row) return true;
+    // A closed day needs a switch; open times need two time controls or a switch that reveals them.
+    return wanted[day] === "Closed" ? !row.toggle : row.times.length !== 2 && !row.toggle;
+  });
+  if (unrecognised.length) {
+    draft.warnings.push(issue("warning", field.id, "hours-unrecognized", `The hours editor on this view does not match what Page Push recognises (${unrecognised.join(", ")}). Set the times by hand from the copy-paste hours note.`));
+    draft.deferred.push(field.id);
+    return;
+  }
+  const first = rows.values().next().value!.row;
+  let container: Element = first.parentElement ?? first;
+  while (container.parentElement && [...rows.values()].some((row) => !container.contains(row.row))) container = container.parentElement;
+  const containerId = ensureId(container, `pp-${field.id}`);
+  claim(draft, container);
+  if (blocked(draft, field.id)) return;
+  draft.actions.push(action({
+    id: field.id,
+    phase: "draft",
+    kind: "hours",
+    label: field.labels[0] ?? "Hours",
+    controlId: containerId,
+    sectionId: containerId,
+    value: { days: wanted },
   }));
 }
 
@@ -595,6 +653,10 @@ function action(partial: Omit<Action, "preview">): Action {
 }
 
 function previewLine(partial: Omit<Action, "preview">): string {
+  if (partial.kind === "hours") {
+    const days = (partial.value as { days?: Record<string, string> }).days ?? {};
+    return `${partial.label}: ${Object.entries(days).map(([day, slot]) => `${day.slice(0, 3)} ${slot}`).join(", ")}`;
+  }
   if (partial.kind === "invites") {
     const emails = (partial.value as { emails?: string[] }).emails ?? [];
     return `Confirm: invite ${emails.join(", ")}`;
